@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <!-- Meta tagi dla iOS PWA oraz blokada przypadkowego zoomowania -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Kanji N5">
+    <meta name="theme-color" content="#0f172a">
+    <title>Kanji N5 – Trener Japońskiego</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        bgMain: '#0f172a',
+                        bgCard: '#1e293b',
+                        bgCardHover: '#334155',
+                        accent: '#6366f1',
+                        accentHover: '#4f46e5',
+                        success: '#10b981',
+                        danger: '#ef4444'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+                        jp: ['"Hiragino Kaku Gothic ProN"', '"Noto Sans JP"', 'Meiryo', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Font Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* Gładkie przewijanie i bezpieczne obszary dla iPhone (notch / home bar) */
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(80px + env(safe-area-inset-bottom));
+        }
+
+        .bottom-nav {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* Ukrycie paska przewijania przy poziomych filtrach */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Animacja obrotu fiszki 3D */
+        .perspective-1000 {
+            perspective: 1000px;
+        }
+        .transform-style-3d {
+            transform-style: preserve-3d;
+            transition: transform 0.5s cubic-bezier(0.4, 0.2, 0.2, 1);
+        }
+        .backface-hidden {
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+        .rotate-y-180 {
+            transform: rotateY(180deg);
+        }
+        .flipped .transform-style-3d {
+            transform: rotateY(180deg);
+        }
+
+        /* Animacja wejścia zakładek */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+
+        /* Stylizacja SVG z KanjiVG dopasowana do ciemnego motywu */
+        .kanjivg-svg {
+            width: 100%;
+            height: 100%;
+            max-width: 190px;
+            max-height: 190px;
+        }
+        .kanjivg-svg path {
+            fill: none;
+            stroke: #e2e8f0;
+            stroke-width: 3.5;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            transition: stroke 0.2s ease, opacity 0.2s ease;
+        }
+        .kanjivg-svg path.active-stroke {
+            stroke: #818cf8;
+        }
+        .kanjivg-svg path.dim-stroke {
+            stroke: #334155;
+            opacity: 0.45;
+        }
+        .kanjivg-svg text {
+            fill: #fbbf24;
+            font-size: 7.5px;
+            font-family: 'Inter', sans-serif;
+            font-weight: 700;
+            paint-order: stroke;
+            stroke: #0f172a;
+            stroke-width: 2px;
+            stroke-linejoin: round;
+        }
+        .kanjivg-svg.hide-numbers text {
+            display: none;
+        }
+        .stroke-animating {
+            animation: drawStroke var(--stroke-duration, 0.55s) ease-in-out forwards;
+        }
+        @keyframes drawStroke {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+    </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Nagłówek -->
+    <header class="sticky top-0 z-30 bg-bgMain/90 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-accent flex items-center justify-center font-jp font-bold text-white shadow-lg shadow-accent/30">
+                漢
+            </div>
+            <div>
+                <h1 class="text-base font-bold leading-tight text-white">Kanji N5</h1>
+                <p class="text-[11px] text-slate-400" id="header-subtitle">100 najważniejszych znaków</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <div class="bg-bgCard border border-slate-700/80 px-2.5 py-1 rounded-full flex items-center gap-1.5 text-xs font-medium text-amber-400" title="Dzienna seria">
+                <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 2c1.1 0 2 .9 2 2 0 1.4-1.2 2.7-1.7 3.8-.5 1.1-.1 2.4.8 3.2.6.5 1.4.8 2.2.8 1.5 0 2.7-1.2 2.7-2.7 0-.5-.1-1-.3-1.4 2.1 1.5 3.3 4 3.3 6.7 0 4.6-3.7 8.4-8.4 8.4S4 19 4 14.4c0-3.2 1.8-6.1 4.6-7.6-.3.8-.4 1.7-.1 2.6.4 1.1 1.4 1.9 2.6 1.9.8 0 1.5-.3 2.1-.9-1.2-.8-1.9-2.2-1.8-3.6.1-1.7 1.1-3.3 2.1-4.6-.5-.1-1-.2-1.5-.2z"/></svg>
+                <span id="header-streak">0</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Główny kontener treści -->
+    <main class="flex-1 w-full max-w-lg mx-auto px-4 py-4">
+
+        <!-- ==================== ZAKŁADKA: PRZEGLĄD ==================== -->
+        <section id="tab-browse" class="tab-content fade-in space-y-4">
+            <!-- Pasek wyszukiwania i przełącznik widoku -->
+            <div class="flex gap-2">
+                <div class="relative flex-1">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <input type="text" id="search-input" placeholder="Szukaj (kanji, znaczenie, czytanie)..." class="w-full bg-bgCard border border-slate-700 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-accent transition">
+                </div>
+                <button id="toggle-view-btn" class="bg-bgCard border border-slate-700 hover:bg-bgCardHover px-3 rounded-xl flex items-center justify-center text-slate-300 transition" title="Przełącz widok: Siatka / Fiszka">
+                    <svg id="icon-view-flashcard" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                    <svg id="icon-view-grid" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                </button>
+            </div>
+
+            <!-- Filtry statusu -->
+            <div class="flex gap-2">
+                <button class="status-filter flex-1 py-1.5 px-2 rounded-lg text-xs font-medium bg-accent text-white transition" data-status="all">Wszystkie</button>
+                <button class="status-filter flex-1 py-1.5 px-2 rounded-lg text-xs font-medium bg-bgCard text-slate-300 border border-slate-700 transition" data-status="learning">Do nauki</button>
+                <button class="status-filter flex-1 py-1.5 px-2 rounded-lg text-xs font-medium bg-bgCard text-slate-300 border border-slate-700 transition" data-status="mastered">Opanowane</button>
+            </div>
+
+            <!-- Filtry kategorii (poziomo przewijane) -->
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="category-filters">
+                <button class="cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-slate-700 text-white" data-cat="Wszystkie">Wszystkie</button>
+                <button class="cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-bgCard text-slate-400 border border-slate-700/80" data-cat="Liczby">Liczby</button>
+                <button class="cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-bgCard text-slate-400 border border-slate-700/80" data-cat="Czas">Czas</button>
+                <button class="cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-bgCard text-slate-400 border border-slate-700/80" data-cat="Natura">Natura</button>
+                <button class="cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-bgCard text-slate-400 border border-slate-700/80" data-cat="Kierunki">Kierunki</button>
+                <button class="cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-bgCard text-slate-400 border border-slate-700/80" data-cat="Ludzie">Ludzie</button>
+                <button class="cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-bgCard text-slate-400 border border-slate-700/80" data-cat="Czasowniki">Czasowniki</button>
+                <button class="cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-bgCard text-slate-400 border border-slate-700/80" data-cat="Przymiotniki">Przymiotniki</button>
+                <button class="cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-bgCard text-slate-400 border border-slate-700/80" data-cat="Inne">Inne</button>
+            </div>
+
+            <!-- Widok: Siatka kafelków -->
+            <div id="browse-grid-view" class="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+                <!-- Generowane dynamicznie -->
+            </div>
+
+            <!-- Widok: Interaktywna fiszka -->
+            <div id="browse-flashcard-view" class="hidden space-y-4">
+                <div class="flex justify-between items-center text-xs text-slate-400 px-1">
+                    <span id="fc-counter">1 / 100</span>
+                    <span>Dotknij karty, aby obrócić</span>
+                </div>
+
+                <div class="perspective-1000 w-full h-80 cursor-pointer" id="flashcard-container">
+                    <div class="transform-style-3d relative w-full h-full">
+                        <!-- Przód fiszki -->
+                        <div class="backface-hidden absolute inset-0 bg-bgCard border border-slate-700 rounded-3xl shadow-xl flex flex-col items-center justify-center p-6">
+                            <span id="fc-category" class="absolute top-4 left-4 text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Kategoria</span>
+                            <span id="fc-status-badge" class="absolute top-4 right-4 text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 hidden">Opanowane</span>
+                            <div id="fc-kanji" class="font-jp text-8xl font-bold text-white select-none">日</div>
+                            <p class="mt-4 text-xs text-slate-500">Kliknij, aby zobaczyć znaczenie</p>
+                        </div>
+
+                        <!-- Tył fiszki -->
+                        <div class="backface-hidden rotate-y-180 absolute inset-0 bg-bgCard border border-accent/50 rounded-3xl shadow-xl flex flex-col justify-between p-5 overflow-y-auto">
+                            <div class="flex justify-between items-start border-b border-slate-700/80 pb-3">
+                                <div>
+                                    <div id="fc-back-meaning" class="text-xl font-bold text-white">dzień, słońce</div>
+                                    <div id="fc-back-kanji" class="font-jp text-sm text-accent font-medium">日</div>
+                                </div>
+                                <span id="fc-back-cat" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">Czas</span>
+                            </div>
+
+                            <div class="space-y-2.5 my-3 text-sm">
+                                <div class="bg-slate-800/70 p-2.5 rounded-xl flex justify-between items-center">
+                                    <span class="text-xs text-slate-400 uppercase font-semibold">On'yomi</span>
+                                    <span id="fc-on" class="font-jp font-medium text-indigo-300">ニチ, ジツ</span>
+                                </div>
+                                <div class="bg-slate-800/70 p-2.5 rounded-xl flex justify-between items-center">
+                                    <span class="text-xs text-slate-400 uppercase font-semibold">Kun'yomi</span>
+                                    <span id="fc-kun" class="font-jp font-medium text-emerald-300">ひ, -び, -か</span>
+                                </div>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between">
+                                    <div class="text-[11px] text-slate-400 uppercase font-semibold">Przykłady i zdania</div>
+                                    <button id="fc-open-stroke-btn" class="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/30">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                                        <span>Kolejność kresek</span>
+                                    </button>
+                                </div>
+                                <div id="fc-examples" class="text-xs text-slate-200 space-y-1 font-jp">
+                                    <!-- Dynamiczne -->
+                                </div>
+                                <div id="fc-sentences" class="space-y-1.5 pt-1">
+                                    <!-- Dynamiczne zdania -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Przyciski nawigacji fiszki -->
+                <div class="flex items-center gap-3">
+                    <button id="fc-prev-btn" class="p-3.5 rounded-2xl bg-bgCard border border-slate-700 text-slate-300 hover:bg-bgCardHover active:scale-95 transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                    </button>
+                    <button id="fc-toggle-mastered-btn" class="flex-1 py-3.5 rounded-2xl font-semibold text-sm bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 active:scale-95 transition flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        <span>Oznacz jako opanowane</span>
+                    </button>
+                    <button id="fc-next-btn" class="p-3.5 rounded-2xl bg-bgCard border border-slate-700 text-slate-300 hover:bg-bgCardHover active:scale-95 transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== ZAKŁADKA: QUIZ ==================== -->
+        <section id="tab-quiz" class="tab-content hidden fade-in space-y-4">
+            <!-- Wybór trybu quizu -->
+            <div class="bg-bgCard p-1 rounded-xl border border-slate-700 flex">
+                <button class="quiz-mode-btn flex-1 py-2 text-xs font-semibold rounded-lg bg-accent text-white transition" data-mode="kanji-to-meaning">Kanji → Znaczenie</button>
+                <button class="quiz-mode-btn flex-1 py-2 text-xs font-semibold rounded-lg text-slate-400 transition" data-mode="meaning-to-kanji">Znaczenie → Kanji</button>
+            </div>
+
+            <!-- Karta pytania -->
+            <div class="bg-bgCard border border-slate-700 rounded-3xl p-8 text-center shadow-lg relative overflow-hidden">
+                <div class="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-2" id="quiz-prompt-label">Wybierz poprawne znaczenie</div>
+                <div id="quiz-question" class="font-jp text-7xl font-bold text-white my-4 transition-all">水</div>
+                <div id="quiz-feedback-info" class="hidden mt-4 pt-4 border-t border-slate-700/80 text-sm space-y-1">
+                    <div class="text-indigo-300 font-jp text-xs" id="quiz-fb-on">On: スイ</div>
+                    <div class="text-emerald-300 font-jp text-xs" id="quiz-fb-kun">Kun: みず</div>
+                </div>
+            </div>
+
+            <!-- Opcje odpowiedzi -->
+            <div id="quiz-options" class="grid grid-cols-1 gap-3">
+                <!-- Generowane dynamicznie -->
+            </div>
+
+            <!-- Przycisk Następne -->
+            <button id="quiz-next-btn" class="hidden w-full py-3.5 rounded-2xl bg-accent hover:bg-accentHover text-white font-semibold text-sm shadow-lg shadow-accent/25 active:scale-95 transition">
+                Następne pytanie →
+            </button>
+        </section>
+
+        <!-- ==================== ZAKŁADKA: CZYTANIA ==================== -->
+        <section id="tab-reading" class="tab-content hidden fade-in space-y-4">
+            <div class="bg-bgCard border border-slate-700 rounded-3xl p-6 text-center shadow-lg">
+                <span class="inline-block text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 mb-2" id="reading-cat">Natura</span>
+                <div id="reading-kanji" class="font-jp text-8xl font-bold text-white my-2">山</div>
+                <div id="reading-meaning" class="text-base font-medium text-indigo-300">góra</div>
+                <p class="text-xs text-slate-400 mt-1">Wpisz dowolne czytanie (romaji, hiragana lub katakana)</p>
+            </div>
+
+            <div class="space-y-3">
+                <input type="text" id="reading-input" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="np. yama, san, やま..." class="w-full bg-bgCard border border-slate-700 rounded-2xl px-4 py-3.5 text-base text-white placeholder-slate-500 text-center focus:outline-none focus:border-accent transition">
+
+                <div class="flex gap-2.5">
+                    <button id="reading-check-btn" class="flex-1 py-3.5 rounded-2xl bg-accent hover:bg-accentHover text-white font-semibold text-sm shadow-lg shadow-accent/25 active:scale-95 transition">
+                        Sprawdź
+                    </button>
+                    <button id="reading-show-btn" class="px-4 py-3.5 rounded-2xl bg-bgCard border border-slate-700 hover:bg-bgCardHover text-slate-300 font-medium text-sm active:scale-95 transition">
+                        Pokaż
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panel wyniku -->
+            <div id="reading-result" class="hidden bg-bgCard border border-slate-700 rounded-2xl p-4 space-y-3">
+                <div id="reading-result-badge" class="text-sm font-bold flex items-center gap-2"></div>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div class="bg-slate-800/80 p-2.5 rounded-xl">
+                        <div class="text-slate-400 mb-0.5">On'yomi</div>
+                        <div id="reading-res-on" class="font-jp font-semibold text-indigo-300 text-sm">サン</div>
+                    </div>
+                    <div class="bg-slate-800/80 p-2.5 rounded-xl">
+                        <div class="text-slate-400 mb-0.5">Kun'yomi</div>
+                        <div id="reading-res-kun" class="font-jp font-semibold text-emerald-300 text-sm">やま</div>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400 uppercase font-semibold mb-1">Przykłady</div>
+                    <div id="reading-res-examples" class="text-xs text-slate-200 space-y-1 font-jp"></div>
+                </div>
+                <button id="reading-next-btn" class="w-full py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold text-sm transition">
+                    Kolejny znak →
+                </button>
+            </div>
+        </section>
+
+        <!-- ==================== ZAKŁADKA: STATYSTYKI ==================== -->
+        <section id="tab-stats" class="tab-content hidden fade-in space-y-4">
+            <!-- Postęp ogólny -->
+            <div class="bg-bgCard border border-slate-700 rounded-3xl p-5 space-y-3">
+                <div class="flex justify-between items-end">
+                    <div>
+                        <div class="text-xs text-slate-400 font-medium">Opanowane kanji</div>
+                        <div class="text-3xl font-bold text-white mt-0.5"><span id="stat-mastered">0</span> <span class="text-base font-normal text-slate-400">/ <span id="stat-total">100</span></span></div>
+                    </div>
+                    <div id="stat-mastered-pct" class="text-lg font-bold text-accent">0%</div>
+                </div>
+                <div class="w-full bg-slate-800 h-3 rounded-full overflow-hidden">
+                    <div id="stat-progress-bar" class="bg-gradient-to-r from-indigo-500 to-emerald-400 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Karty podsumowania -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-bgCard border border-slate-700 rounded-2xl p-4">
+                    <div class="text-xs text-slate-400">Odpowiedzi łącznie</div>
+                    <div id="stat-total-answers" class="text-2xl font-bold text-white mt-1">0</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">Dzisiaj: <span id="stat-today" class="text-amber-400 font-semibold">0</span></div>
+                </div>
+                <div class="bg-bgCard border border-slate-700 rounded-2xl p-4">
+                    <div class="text-xs text-slate-400">Skuteczność</div>
+                    <div id="stat-accuracy" class="text-2xl font-bold text-emerald-400 mt-1">0%</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">Poprawne: <span id="stat-correct" class="text-slate-200">0</span></div>
+                </div>
+                <div class="bg-bgCard border border-slate-700 rounded-2xl p-4">
+                    <div class="text-xs text-slate-400">Quiz (Skuteczność)</div>
+                    <div id="stat-quiz-acc" class="text-xl font-bold text-indigo-300 mt-1">0%</div>
+                </div>
+    <!-- Modal szczegółów Kanji (dla widoku siatki i z fiszki) -->
+    <div id="kanji-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-bgCard border border-slate-700 rounded-3xl w-full max-w-sm max-h-[90vh] overflow-y-auto p-5 shadow-2xl space-y-4 fade-in">
+            <div class="flex justify-between items-start sticky top-0 bg-bgCard/95 backdrop-blur pb-1 z-10">
+                <span id="modal-cat" class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">Kategoria</span>
+                <button id="modal-close" class="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="text-center">
+                <div id="modal-kanji" class="font-jp text-6xl font-bold text-white leading-none">日</div>
+                <div id="modal-meaning" class="text-lg font-bold text-indigo-300 mt-1.5">dzień, słońce</div>
+            </div>
+
+            <!-- Sekcja: Wizualizacja kolejności kresek (KanjiVG) -->
+            <div class="bg-slate-900/70 border border-slate-700/80 rounded-2xl p-3 space-y-2.5">
+                <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-slate-300 font-semibold uppercase tracking-wide">Kolejność kresek</span>
+                    <span id="stroke-counter" class="text-indigo-300 font-mono font-semibold">—</span>
+                </div>
+                <div id="stroke-svg-container" class="w-full h-44 flex items-center justify-center bg-slate-950/60 rounded-xl border border-slate-800 relative overflow-hidden">
+                    <span class="text-xs text-slate-500">Ładowanie diagramu...</span>
+                </div>
+                <div class="grid grid-cols-4 gap-1.5 text-[11px] font-medium">
+                    <button id="stroke-animate-btn" class="col-span-2 py-2 px-2 rounded-xl bg-accent hover:bg-accentHover text-white font-semibold active:scale-95 transition flex items-center justify-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <span>Animuj</span>
+                    </button>
+                    <button id="stroke-reset-btn" class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 active:scale-95 transition">Reset</button>
+                    <button id="stroke-numbers-btn" class="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 active:scale-95 transition" title="Pokaż/ukryj numerki">123</button>
+                </div>
+                <div class="flex items-center gap-1.5 text-[11px] font-medium">
+                    <button id="stroke-prev-btn" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 active:scale-95 transition">← Poprz. kreska</button>
+                    <button id="stroke-next-btn" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 active:scale-95 transition">Nast. kreska →</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="bg-slate-800/80 p-2.5 rounded-xl">
+                    <div class="text-slate-400">On'yomi</div>
+                    <div id="modal-on" class="font-jp font-semibold text-indigo-300 text-sm mt-0.5">ニチ, ジツ</div>
+                </div>
+                <div class="bg-slate-800/80 p-2.5 rounded-xl">
+                    <div class="text-slate-400">Kun'yomi</div>
+                    <div id="modal-kun" class="font-jp font-semibold text-emerald-300 text-sm mt-0.5">ひ, か</div>
+                </div>
+            </div>
+            <div>
+                <div class="text-[11px] text-slate-400 uppercase font-semibold mb-1.5">Słowa przykładowe</div>
+                <div id="modal-examples" class="text-xs text-slate-200 space-y-1.5 font-jp bg-slate-800/50 p-3 rounded-xl"></div>
+            </div>
+
+            <!-- Sekcja: Przykładowe zdania użycia -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <div class="text-[11px] text-slate-400 uppercase font-semibold">Przykładowe zdania (N5)</div>
+                    <div class="flex gap-1">
+                        <button id="toggle-romaji-btn" class="text-[10px] px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">Romaji</button>
+                        <button id="toggle-pl-btn" class="text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">PL</button>
+                    </div>
+                </div>
+                <div id="modal-sentences" class="space-y-2"></div>
+            </div>
+
+            <button id="modal-toggle-mastered" class="w-full py-3 rounded-xl font-semibold text-sm transition"></button>
+        </div>
+    </div>
+
+    <!-- Modal potwierdzenia resetu (zamiast confirm()) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-bgCard border border-slate-700 rounded-2xl w-full max-w-xs p-5 shadow-2xl space-y-4 text-center">
+            <div class="text-base font-bold text-white">Na pewno zresetować?</div>
+            <p class="text-xs text-slate-400">Wszystkie opanowane znaki, historia odpowiedzi oraz dzienna seria zostaną bezpowrotnie usunięte.</p>
+            <div class="flex gap-2">
+                <button id="confirm-cancel" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Anuluj</button>
+                <button id="confirm-yes" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-semibold">Resetuj</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast (Powiadomienia zamiast alert()) -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-800 border border-slate-600 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300"></div>
+
+    <!-- Dolny pasek nawigacji (Bottom Tab Bar) -->
+    <nav class="bottom-nav fixed bottom-0 left-0 right-0 z-40 bg-bgMain/95 backdrop-blur-md border-t border-slate-800">
+        <div class="max-w-lg mx-auto grid grid-cols-4 h-16">
+            <button class="nav-btn flex flex-col items-center justify-center gap-1 text-accent" data-tab="browse">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                <span class="text-[10px] font-medium">Przegląd</span>
+            </button>
+            <button class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400" data-tab="quiz">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                <span class="text-[10px] font-medium">Quiz</span>
+            </button>
+            <button class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400" data-tab="reading">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                <span class="text-[10px] font-medium">Czytania</span>
+            </button>
+            <button class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400" data-tab="stats">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                <span class="text-[10px] font-medium">Statystyki</span>
+            </button>
+        </div>
+    </nav>
+
+    <script>
+        // ============================================================
+        // BAZA DANYCH: 100 najważniejszych znaków Kanji (JLPT N5)
+        // ============================================================
+        const KANJI_DATA = [
+            // Liczby (15)
+            { kanji: "一", meaning: "jeden", on: "イチ, イツ", kun: "ひと, ひと.つ", romaji: ["ichi", "itsu", "hito", "hitotsu"], examples: ["一つ (ひとつ) - jedna rzecz", "一月 (いちがつ) - styczeń"], category: "Liczby" },
+            { kanji: "二", meaning: "dwa", on: "ニ, ジ", kun: "ふた, ふた.つ", romaji: ["ni", "ji", "futa", "futatsu"], examples: ["二つ (ふたつ) - dwie rzeczy", "二月 (にがつ) - luty"], category: "Liczby" },
+            { kanji: "三", meaning: "trzy", on: "サン", kun: "み, み.つ, みっ.つ", romaji: ["san", "mi", "mitsu", "mittsu"], examples: ["三つ (みっつ) - trzy rzeczy", "三月 (さんがつ) - marzec"], category: "Liczby" },
+            { kanji: "四", meaning: "cztery", on: "シ", kun: "よ, よ.つ, よっ.つ, よん", romaji: ["shi", "yo", "yotsu", "yottsu", "yon"], examples: ["四つ (よっつ) - cztery rzeczy", "四月 (しがつ) - kwiecień"], category: "Liczby" },
+            { kanji: "五", meaning: "pięć", on: "ゴ", kun: "いつ, いつ.つ", romaji: ["go", "itsu", "itsutsu"], examples: ["五つ (いつつ) - pięć rzeczy", "五月 (ごがつ) - maj"], category: "Liczby" },
+            { kanji: "六", meaning: "sześć", on: "ロク", kun: "む, む.つ, むっ.つ", romaji: ["roku", "mu", "mutsu", "muttsu"], examples: ["六つ (むっつ) - sześć rzeczy", "六月 (ろくがつ) - czerwiec"], category: "Liczby" },
+            { kanji: "七", meaning: "siedem", on: "シチ", kun: "なな, なな.つ", romaji: ["shichi", "nana", "nanatsu"], examples: ["七つ (ななつ) - siedem rzeczy", "七月 (しちがつ) - lipiec"], category: "Liczby" },
+            { kanji: "八", meaning: "osiem", on: "ハチ", kun: "や, や.つ, やっ.つ", romaji: ["hachi", "ya", "yatsu", "yattsu"], examples: ["八つ (やっつ) - osiem rzeczy", "八月 (はちがつ) - sierpień"], category: "Liczby" },
+            { kanji: "九", meaning: "dziewięć", on: "キュウ, ク", kun: "ここの, ここの.つ", romaji: ["kyuu", "kyu", "ku", "kokono", "kokonotsu"], examples: ["九つ (ここのつ) - dziewięć rzeczy", "九月 (くがつ) - wrzesień"], category: "Liczby" },
+            { kanji: "十", meaning: "dziesięć", on: "ジュウ", kun: "とお, と", romaji: ["juu", "ju", "too", "to"], examples: ["十 (とお) - dziesięć", "十月 (じゅうがつ) - październik"], category: "Liczby" },
+            { kanji: "百", meaning: "sto", on: "ヒャク", kun: "もも", romaji: ["hyaku", "byaku", "pyaku", "momo"], examples: ["百円 (ひゃくえん) - sto jenów", "三百 (さんびゃく) - trzysta"], category: "Liczby" },
+            { kanji: "千", meaning: "tysiąc", on: "セン", kun: "ち", romaji: ["sen", "zen", "chi"], examples: ["千円 (せんえん) - tysiąc jenów", "三千 (さんぜん) - trzy tysiące"], category: "Liczby" },
+            { kanji: "万", meaning: "dziesięć tysięcy", on: "マン, バン", kun: "よろず", romaji: ["man", "ban", "yorozu"], examples: ["一万 (いちまん) - 10 000", "万年筆 (まんねんひつ) - pióro wieczne"], category: "Liczby" },
+            { kanji: "円", meaning: "jen, koło", on: "エン", kun: "まる.い", romaji: ["en", "marui", "maru"], examples: ["百円 (ひゃくえん) - 100 jenów", "円い (まるい) - okrągły"], category: "Liczby" },
+            { kanji: "半", meaning: "połowa", on: "ハン", kun: "なか.ば", romaji: ["han", "nakaba"], examples: ["半分 (はんぶん) - połowa", "一時半 (いちじはん) - wpół do drugiej"], category: "Liczby" },
+
+            // Czas (13)
+            { kanji: "日", meaning: "dzień, słońce", on: "ニチ, ジツ", kun: "ひ, -び, -か", romaji: ["nichi", "jitsu", "hi", "bi", "ka"], examples: ["日本 (にほん) - Japonia", "日曜日 (にちようび) - niedziela"], category: "Czas" },
+            { kanji: "月", meaning: "miesiąc, księżyc", on: "ゲツ, ガツ", kun: "つき", romaji: ["getsu", "gatsu", "tsuki"], examples: ["月曜日 (げつようび) - poniedziałek", "一月 (いちがつ) - styczeń"], category: "Czas" },
+            { kanji: "年", meaning: "rok", on: "ネン", kun: "とし", romaji: ["nen", "toshi"], examples: ["今年 (ことし) - ten rok", "来年 (らいねん) - przyszły rok"], category: "Czas" },
+            { kanji: "時", meaning: "czas, godzina", on: "ジ", kun: "とき", romaji: ["ji", "toki"], examples: ["時間 (じかん) - czas, godzina", "一時 (いちじ) - godzina 1:00"], category: "Czas" },
+            { kanji: "分", meaning: "minuta, dzielić", on: "ブン, フン", kun: "わ.かる", romaji: ["bun", "fun", "pun", "wakaru"], examples: ["五分 (ごふん) - 5 minut", "分かる (わかる) - rozumieć"], category: "Czas" },
+            { kanji: "今", meaning: "teraz", on: "コン, キン", kun: "いま", romaji: ["kon", "kin", "ima"], examples: ["今日 (きょう) - dzisiaj", "今 (いま) - teraz"], category: "Czas" },
+            { kanji: "午", meaning: "południe", on: "ゴ", kun: "うま", romaji: ["go", "uma"], examples: ["午前 (ごぜん) - przed południem", "午後 (ごご) - po południu"], category: "Czas" },
+            { kanji: "週", meaning: "tydzień", on: "シュウ", kun: "", romaji: ["shuu", "shu"], examples: ["今週 (こんしゅう) - ten tydzień", "来週 (らいしゅう) - przyszły tydzień"], category: "Czas" },
+            { kanji: "間", meaning: "przedział, między", on: "カン, ケン", kun: "あいだ, ま", romaji: ["kan", "ken", "aida", "ma"], examples: ["時間 (じかん) - czas", "間 (あいだ) - pomiędzy"], category: "Czas" },
+            { kanji: "毎", meaning: "każdy", on: "マイ", kun: "", romaji: ["mai"], examples: ["毎日 (まいにち) - codziennie", "毎年 (まいとし) - co roku"], category: "Czas" },
+            { kanji: "先", meaning: "poprzedni, przód", on: "セン", kun: "さき", romaji: ["sen", "saki"], examples: ["先生 (せんせい) - nauczyciel", "先週 (せんしゅう) - zeszły tydzień"], category: "Czas" },
+            { kanji: "来", meaning: "przyjść, następny", on: "ライ", kun: "く.る", romaji: ["rai", "kuru"], examples: ["来る (くる) - przychodzić", "来年 (らいねん) - przyszły rok"], category: "Czas" },
+            { kanji: "朝", meaning: "ranek", on: "チョウ", kun: "あさ", romaji: ["chou", "cho", "asa"], examples: ["今朝 (けさ) - dziś rano", "朝ご飯 (あさごはん) - śniadanie"], category: "Czas" },
+
+            // Natura (11)
+            { kanji: "火", meaning: "ogień", on: "カ", kun: "ひ", romaji: ["ka", "hi"], examples: ["火曜日 (かようび) - wtorek", "花火 (はなび) - fajerwerki"], category: "Natura" },
+            { kanji: "水", meaning: "woda", on: "スイ", kun: "みず", romaji: ["sui", "mizu"], examples: ["水曜日 (すいようび) - środa", "水 (みず) - woda"], category: "Natura" },
+            { kanji: "木", meaning: "drzewo, drewno", on: "モク, ボク", kun: "き", romaji: ["moku", "boku", "ki"], examples: ["木曜日 (もくようび) - czwartek", "木 (き) - drzewo"], category: "Natura" },
+            { kanji: "金", meaning: "złoto, pieniądze", on: "キン, コン", kun: "かね", romaji: ["kin", "kon", "kane", "okane"], examples: ["金曜日 (きんようび) - piątek", "お金 (おかね) - pieniądze"], category: "Natura" },
+            { kanji: "土", meaning: "ziemia, gleba", on: "ド, ト", kun: "つち", romaji: ["do", "to", "tsuchi"], examples: ["土曜日 (どようび) - sobota", "土 (つち) - ziemia"], category: "Natura" },
+            { kanji: "山", meaning: "góra", on: "サン", kun: "やま", romaji: ["san", "yama"], examples: ["富士山 (ふじさん) - góra Fuji", "山 (やま) - góra"], category: "Natura" },
+            { kanji: "川", meaning: "rzeka", on: "セン", kun: "かわ", romaji: ["sen", "kawa", "gawa"], examples: ["川 (かわ) - rzeka", "小川 (おがわ) - strumień"], category: "Natura" },
+            { kanji: "天", meaning: "niebo", on: "テン", kun: "あめ, あま", romaji: ["ten", "ame", "ama"], examples: ["天気 (てんき) - pogoda", "天国 (てんごく) - niebo (raj)"], category: "Natura" },
+            { kanji: "気", meaning: "duch, powietrze", on: "キ, ケ", kun: "", romaji: ["ki", "ke"], examples: ["元気 (げんき) - zdrowy, pełen energii", "天気 (てんき) - pogoda"], category: "Natura" },
+            { kanji: "雨", meaning: "deszcz", on: "ウ", kun: "あめ", romaji: ["u", "ame"], examples: ["雨 (あめ) - deszcz", "大雨 (おおあめ) - ulewa"], category: "Natura" },
+            { kanji: "花", meaning: "kwiat", on: "カ", kun: "はな", romaji: ["ka", "hana"], examples: ["花 (はな) - kwiat", "花見 (はなみ) - podziwianie kwiatów"], category: "Natura" },
+
+            // Kierunki (11)
+            { kanji: "上", meaning: "góra, nad", on: "ジョウ", kun: "うえ, あ.がる", romaji: ["jou", "jo", "ue", "agaru", "ageru"], examples: ["上 (うえ) - na górze", "上手 (じょうず) - uzdolniony"], category: "Kierunki" },
+            { kanji: "下", meaning: "dół, pod", on: "カ, ゲ", kun: "した, さ.がる", romaji: ["ka", "ge", "shita", "sagaru", "sageru"], examples: ["下 (した) - na dole", "地下鉄 (ちかてつ) - metro"], category: "Kierunki" },
+            { kanji: "中", meaning: "środek, wewnątrz", on: "チュウ", kun: "なか", romaji: ["chuu", "chu", "naka"], examples: ["中 (なか) - w środku", "中国 (ちゅうごく) - Chiny"], category: "Kierunki" },
+            { kanji: "外", meaning: "zewnątrz", on: "ガイ, ゲ", kun: "そと, ほか", romaji: ["gai", "ge", "soto", "hoka"], examples: ["外 (そと) - na zewnątrz", "外国 (がいこく) - zagranica"], category: "Kierunki" },
+            { kanji: "右", meaning: "prawo", on: "ウ, ユウ", kun: "みぎ", romaji: ["u", "yuu", "yu", "migi"], examples: ["右 (みぎ) - prawo", "右手 (みぎて) - prawa ręka"], category: "Kierunki" },
+            { kanji: "左", meaning: "lewo", on: "サ", kun: "ひだり", romaji: ["sa", "hidari"], examples: ["左 (ひだり) - lewo", "左手 (ひだりて) - lewa ręka"], category: "Kierunki" },
+            { kanji: "前", meaning: "przód, przed", on: "ゼン", kun: "まえ", romaji: ["zen", "mae"], examples: ["名前 (なまえ) - imię", "前 (まえ) - przed"], category: "Kierunki" },
+            { kanji: "後", meaning: "tył, po", on: "ゴ, コウ", kun: "うし.ろ, あと", romaji: ["go", "kou", "ushiro", "ato"], examples: ["後ろ (うしろ) - za, z tyłu", "午後 (ごご) - po południu"], category: "Kierunki" },
+            { kanji: "東", meaning: "wschód", on: "トウ", kun: "ひがし", romaji: ["tou", "to", "higashi"], examples: ["東京 (とうきょう) - Tokio", "東 (ひがし) - wschód"], category: "Kierunki" },
+            { kanji: "西", meaning: "zachód", on: "セイ, サイ", kun: "にし", romaji: ["sei", "sai", "nishi"], examples: ["西 (にし) - zachód", "関西 (かんさい) - region Kansai"], category: "Kierunki" },
+            { kanji: "南", meaning: "południe (kierunek)", on: "ナン", kun: "みなみ", romaji: ["nan", "minami"], examples: ["南 (みなみ) - południe", "南口 (みなみぐち) - wyjście południowe"], category: "Kierunki" },
+            { kanji: "北", meaning: "północ", on: "ホク", kun: "きた", romaji: ["hoku", "kita"], examples: ["北 (きた) - północ", "北海道 (ほっかいどう) - Hokkaido"], category: "Kierunki" },
+
+            // Ludzie (12)
+            { kanji: "人", meaning: "człowiek, osoba", on: "ジン, ニン", kun: "ひと", romaji: ["jin", "nin", "hito"], examples: ["日本人 (にほんじん) - Japończyk", "人 (ひと) - osoba"], category: "Ludzie" },
+            { kanji: "男", meaning: "mężczyzna", on: "ダン, ナン", kun: "おとこ", romaji: ["dan", "nan", "otoko"], examples: ["男の子 (おとこのこ) - chłopiec", "男性 (だんせい) - mężczyzna"], category: "Ludzie" },
+            { kanji: "女", meaning: "kobieta", on: "ジョ, ニョ", kun: "おんな", romaji: ["jo", "nyo", "onna"], examples: ["女の子 (おんなのこ) - dziewczynka", "女性 (じょせい) - kobieta"], category: "Ludzie" },
+            { kanji: "子", meaning: "dziecko", on: "シ, ス", kun: "こ", romaji: ["shi", "su", "ko"], examples: ["子ども (こども) - dziecko", "女の子 (おんなのこ) - dziewczynka"], category: "Ludzie" },
+            { kanji: "父", meaning: "ojciec", on: "フ", kun: "ちち", romaji: ["fu", "chichi"], examples: ["父 (ちち) - mój ojciec", "お父さん (おとうさん) - ojciec"], category: "Ludzie" },
+            { kanji: "母", meaning: "matka", on: "ボ", kun: "はは", romaji: ["bo", "haha"], examples: ["母 (はは) - moja matka", "お母さん (おかあさん) - matka"], category: "Ludzie" },
+            { kanji: "友", meaning: "przyjaciel", on: "ユウ", kun: "とも", romaji: ["yuu", "yu", "tomo"], examples: ["友達 (ともだち) - przyjaciel", "親友 (しんゆう) - bliski przyjaciel"], category: "Ludzie" },
+            { kanji: "目", meaning: "oko", on: "モク", kun: "め", romaji: ["moku", "me"], examples: ["目 (め) - oko", "一日目 (いちにちめ) - pierwszy dzień"], category: "Ludzie" },
+            { kanji: "耳", meaning: "ucho", on: "ジ", kun: "みみ", romaji: ["ji", "mimi"], examples: ["耳 (みみ) - ucho", "耳鼻科 (じびか) - laryngologia"], category: "Ludzie" },
+            { kanji: "口", meaning: "usta, wejście", on: "コウ, ク", kun: "くち", romaji: ["kou", "ku", "kuchi", "guchi"], examples: ["口 (くち) - usta", "入口 (いりぐち) - wejście"], category: "Ludzie" },
+            { kanji: "手", meaning: "ręka", on: "シュ", kun: "て", romaji: ["shu", "te"], examples: ["手 (て) - ręka", "手紙 (てがみ) - list"], category: "Ludzie" },
+            { kanji: "足", meaning: "noga, stopa, wystarczyć", on: "ソク", kun: "あし, た.りる", romaji: ["soku", "ashi", "tariru"], examples: ["足 (あし) - noga", "足りる (たりる) - wystarczać"], category: "Ludzie" },
+
+            // Czasowniki (16)
+            { kanji: "見", meaning: "widzieć, patrzeć", on: "ケン", kun: "み.る", romaji: ["ken", "miru"], examples: ["見る (みる) - oglądać", "見学 (けんがく) - zwiedzanie"], category: "Czasowniki" },
+            { kanji: "聞", meaning: "słyszeć, pytać", on: "ブン, モン", kun: "き.く", romaji: ["bun", "mon", "kiku"], examples: ["聞く (きく) - słuchać / pytać", "新聞 (しんぶん) - gazeta"], category: "Czasowniki" },
+            { kanji: "書", meaning: "pisać", on: "ショ", kun: "か.く", romaji: ["sho", "kaku"], examples: ["書く (かく) - pisać", "辞書 (じしょ) - słownik"], category: "Czasowniki" },
+            { kanji: "読", meaning: "czytać", on: "ドク", kun: "よ.む", romaji: ["doku", "yomu"], examples: ["読む (よむ) - czytać", "読書 (どくしょ) - czytanie książek"], category: "Czasowniki" },
+            { kanji: "話", meaning: "mówić, rozmowa", on: "ワ", kun: "はな.す, はなし", romaji: ["wa", "hanasu", "hanashi"], examples: ["話す (はなす) - rozmawiać", "電話 (でんわ) - telefon"], category: "Czasowniki" },
+            { kanji: "買", meaning: "kupować", on: "バイ", kun: "か.う", romaji: ["bai", "kau"], examples: ["買う (かう) - kupować", "買い物 (かいもの) - zakupy"], category: "Czasowniki" },
+            { kanji: "行", meaning: "iść, jechać", on: "コウ, ギョウ", kun: "い.く", romaji: ["kou", "gyou", "iku"], examples: ["行く (いく) - iść", "銀行 (ぎんこう) - bank"], category: "Czasowniki" },
+            { kanji: "出", meaning: "wyjść", on: "シュツ", kun: "で.る, だ.す", romaji: ["shutsu", "deru", "dasu"], examples: ["出る (でる) - wychodzić", "出口 (でぐち) - wyjście"], category: "Czasowniki" },
+            { kanji: "入", meaning: "wejść", on: "ニュウ", kun: "はい.る, い.れる", romaji: ["nyuu", "nyu", "hairu", "ireru"], examples: ["入る (はいる) - wchodzić", "入口 (いりぐち) - wejście"], category: "Czasowniki" },
+            { kanji: "食", meaning: "jeść", on: "ショク", kun: "た.べる", romaji: ["shoku", "taberu"], examples: ["食べる (たべる) - jeść", "食事 (しょくじ) - posiłek"], category: "Czasowniki" },
+            { kanji: "飲", meaning: "pić", on: "イン", kun: "の.む", romaji: ["in", "nomu"], examples: ["飲む (のむ) - pić", "飲み物 (のみもの) - napój"], category: "Czasowniki" },
+            { kanji: "会", meaning: "spotkać się", on: "カイ", kun: "あ.う", romaji: ["kai", "au"], examples: ["会う (あう) - spotykać", "会社 (かいしゃ) - firma"], category: "Czasowniki" },
+            { kanji: "休", meaning: "odpoczywać", on: "キュウ", kun: "やす.む", romaji: ["kyuu", "kyu", "yasumu", "yasumi"], examples: ["休む (やすむ) - odpoczywać", "休み (やすみ) - wolne / przerwa"], category: "Czasowniki" },
+            { kanji: "立", meaning: "stać", on: "リツ", kun: "た.つ", romaji: ["ritsu", "tatsu"], examples: ["立つ (たつ) - wstawać", "国立 (こくりつ) - państwowy"], category: "Czasowniki" },
+            { kanji: "言", meaning: "mówić, słowo", on: "ゲン, ゴン", kun: "い.う", romaji: ["gen", "gon", "iu"], examples: ["言う (いう) - mówić", "言葉 (ことば) - słowo, język"], category: "Czasowniki" },
+            { kanji: "生", meaning: "życie, urodzić się", on: "セイ, ショウ", kun: "い.きる, う.まれる", romaji: ["sei", "shou", "ikiru", "umareru"], examples: ["学生 (がくせい) - student", "先生 (せんせい) - nauczyciel"], category: "Czasowniki" },
+
+            // Przymiotniki (12)
+            { kanji: "大", meaning: "duży", on: "ダイ, タイ", kun: "おお.きい", romaji: ["dai", "tai", "ookii", "oo"], examples: ["大きい (おおきい) - duży", "大学 (だいがく) - uniwersytet"], category: "Przymiotniki" },
+            { kanji: "小", meaning: "mały", on: "ショウ", kun: "ちい.さい", romaji: ["shou", "sho", "chiisai", "ko"], examples: ["小さい (ちいさい) - mały", "小学校 (しょうがっこう) - podstawówka"], category: "Przymiotniki" },
+            { kanji: "高", meaning: "wysoki, drogi", on: "コウ", kun: "たか.い", romaji: ["kou", "ko", "takai"], examples: ["高い (たかい) - wysoki / drogi", "高校 (こうこう) - liceum"], category: "Przymiotniki" },
+            { kanji: "安", meaning: "tani, spokojny", on: "アン", kun: "やす.い", romaji: ["an", "yasui"], examples: ["安い (やすい) - tani", "安心 (あんしん) - ulga"], category: "Przymiotniki" },
+            { kanji: "新", meaning: "nowy", on: "シン", kun: "あたら.しい", romaji: ["shin", "atarashii"], examples: ["新しい (あたらしい) - nowy", "新聞 (しんぶん) - gazeta"], category: "Przymiotniki" },
+            { kanji: "古", meaning: "stary", on: "コ", kun: "ふる.い", romaji: ["ko", "furui"], examples: ["古い (ふるい) - stary", "中古 (ちゅうこ) - używany"], category: "Przymiotniki" },
+            { kanji: "長", meaning: "długi, szef", on: "チョウ", kun: "なが.い", romaji: ["chou", "cho", "nagai"], examples: ["長い (ながい) - długi", "社長 (しゃちょう) - prezes"], category: "Przymiotniki" },
+            { kanji: "多", meaning: "dużo, liczny", on: "タ", kun: "おお.い", romaji: ["ta", "ooi"], examples: ["多い (おおい) - liczny", "多分 (たぶん) - prawdopodobnie"], category: "Przymiotniki" },
+            { kanji: "少", meaning: "mało, trochę", on: "ショウ", kun: "すく.ない, すこ.し", romaji: ["shou", "sukunai", "sukoshi"], examples: ["少ない (すくない) - mało", "少し (すこし) - trochę"], category: "Przymiotniki" },
+            { kanji: "白", meaning: "biały", on: "ハク", kun: "しろ, しろ.い", romaji: ["haku", "shiro", "shiroi"], examples: ["白い (しろい) - biały", "面白い (おもしろい) - ciekawy"], category: "Przymiotniki" },
+            { kanji: "黒", meaning: "czarny", on: "コク", kun: "くろ, くろ.い", romaji: ["koku", "kuro", "kuroi"], examples: ["黒い (くろい) - czarny", "黒板 (こくばん) - tablica"], category: "Przymiotniki" },
+            { kanji: "赤", meaning: "czerwony", on: "セキ", kun: "あか, あか.い", romaji: ["seki", "aka", "akai"], examples: ["赤い (あかい) - czerwony", "赤ちゃん (あかちゃん) - niemowlę"], category: "Przymiotniki" },
+
+            // Inne (10)
+            { kanji: "本", meaning: "książka, początek", on: "ホン", kun: "もと", romaji: ["hon", "moto"], examples: ["本 (ほん) - książka", "日本 (にほん) - Japonia"], category: "Inne" },
+            { kanji: "学", meaning: "nauka, szkoła", on: "ガク", kun: "まな.ぶ", romaji: ["gaku", "manabu"], examples: ["学校 (がっこう) - szkoła", "学生 (がくせい) - student"], category: "Inne" },
+            { kanji: "校", meaning: "szkoła", on: "コウ", kun: "", romaji: ["kou", "ko"], examples: ["学校 (がっこう) - szkoła", "高校 (こうこう) - liceum"], category: "Inne" },
+            { kanji: "名", meaning: "imię, nazwa", on: "メイ, ミョウ", kun: "な", romaji: ["mei", "myou", "na"], examples: ["名前 (なまえ) - imię", "有名 (ゆうめい) - sławny"], category: "Inne" },
+            { kanji: "語", meaning: "język, słowo", on: "ゴ", kun: "かた.る", romaji: ["go", "kataru"], examples: ["日本語 (にほんご) - język japoński", "英語 (えいご) - język angielski"], category: "Inne" },
+            { kanji: "国", meaning: "kraj", on: "コク", kun: "くに", romaji: ["koku", "kuni"], examples: ["国 (くに) - kraj", "外国 (がいこく) - zagranica"], category: "Inne" },
+            { kanji: "車", meaning: "samochód, koło", on: "シャ", kun: "くるま", romaji: ["sha", "kuruma"], examples: ["車 (くるま) - samochód", "電車 (でんしゃ) - pociąg"], category: "Inne" },
+            { kanji: "電", meaning: "elektryczność", on: "デン", kun: "", romaji: ["den"], examples: ["電車 (でんしゃ) - pociąg", "電話 (でんわ) - telefon"], category: "Inne" },
+            { kanji: "駅", meaning: "stacja", on: "エキ", kun: "", romaji: ["eki"], examples: ["駅 (えき) - stacja", "駅前 (えきまえ) - przed stacją"], category: "Inne" },
+            { kanji: "店", meaning: "sklep", on: "テン", kun: "みせ", romaji: ["ten", "mise"], examples: ["店 (みせ) - sklep", "店員 (てんいん) - sprzedawca"], category: "Inne" }
+        ];
+
+        // ============================================================
+        // SŁOWNIK ZDAŃ PRZYKŁADOWYCH (2 proste zdania N5 na każde kanji)
+        // Format: [jp, reading (hiragana), romaji, pl]
+        // ============================================================
+        const KANJI_SENTENCES = {
+            "一": [["りんごを一つください。", "りんごを ひとつ ください。", "Ringo o hitotsu kudasai.", "Poproszę jedno jabłko."], ["一月はさむいです。", "いちがつは さむいです。", "Ichigatsu wa samui desu.", "W styczniu jest zimno."]],
+            "二": [["ねこが二ひきいます。", "ねこが にひき います。", "Neko ga nihiki imasu.", "Są dwa koty."], ["二時にあいましょう。", "にじに あいましょう。", "Niji ni aimashou.", "Spotkajmy się o drugiej."]],
+            "三": [["いすを三つかいました。", "いすを みっつ かいました。", "Isu o mittsu kaimashita.", "Kupiłem trzy krzesła."], ["三月はあたたかいです。", "さんがつは あたたかいです。", "Sangatsu wa atatakai desu.", "W marcu jest ciepło."]],
+            "四": [["かぞくは四人です。", "かぞくは よにんです。", "Kazoku wa yonin desu.", "Moja rodzina liczy cztery osoby."], ["四時にいえにかえります。", "よじに いえに かえります。", "Yoji ni ie ni kaerimasu.", "Wracam do domu o czwartej."]],
+            "五": [["みかんを五つたべました。", "みかんを いつつ たべました。", "Mikan o itsutsu tabemashita.", "Zjadłem pięć mandarynek."], ["ごご五時までべんきょうします。", "ごご ごじまで べんきょうします。", "Gogo goji made benkyou shimasu.", "Uczę się do piątej po południu."]],
+            "六": [["あさ六時におきます。", "あさ ろくじに おきます。", "Asa rokuji ni okimasu.", "Wstaję o szóstej rano."], ["六月はあめがおおいです。", "ろくがつは あめが おおいです。", "Rokugatsu wa ame ga ooi desu.", "W czerwcu często pada deszcz."]],
+            "七": [["七時にあさごはんをたべます。", "しちじに あさごはんを たべます。", "Shichiji ni asagohan o tabemasu.", "Jem śniadanie o siódmej."], ["一しゅうかんは七日です。", "いっしゅうかんは なのかです。", "Isshuukan wa nanoka desu.", "Tydzień ma siedem dni."]],
+            "八": [["えきまで八分かかります。", "えきまで はっぷん かかります。", "Eki made happun kakarimasu.", "Droga na stację zajmuje osiem minut."], ["八月はとてもあついです。", "はちがつは とても あついです。", "Hachigatsu wa totemo atsui desu.", "W sierpniu jest bardzo gorąco."]],
+            "九": [["がっこうは九時にはじまります。", "がっこうは くじに はじまります。", "Gakkou wa kuji ni hajimarimasu.", "Szkoła zaczyna się o dziewiątej."], ["九月のよるはすずしいです。", "くがつの よるは すずしいです。", "Kugatsu no yoru wa suzushii desu.", "Wrześniowe wieczory są chłodne."]],
+            "十": [["よる十時にねます。", "よる じゅうじに ねます。", "Yoru juuji ni nemasu.", "Idę spać o dziesiątej wieczorem."], ["十円あります。", "じゅうえん あります。", "Juu-en arimasu.", "Mam dziesięć jenów."]],
+            "百": [["このペンは百円です。", "この ペンは ひゃくえんです。", "Kono pen wa hyaku-en desu.", "Ten długopis kosztuje sto jenów."], ["百まいあります。", "ひゃくまい あります。", "Hyakumai arimasu.", "Jest sto sztuk (arkuszy)."]],
+            "千": [["このほんは千円です。", "この ほんは せんえんです。", "Kono hon wa sen-en desu.", "Ta książka kosztuje tysiąc jenów."], ["三千円はらいました。", "さんぜんえん はらいました。", "Sanzen-en haraimashita.", "Zapłaciłem trzy tysiące jenów."]],
+            "万": [["一万えんあります。", "いちまんえん あります。", "Ichiman-en arimasu.", "Mam dziesięć tysięcy jenów."], ["あのとけいは五万円です。", "あの とけいは ごまんえんです。", "Ano tokei wa goman-en desu.", "Tamten zegarek kosztuje 50 000 jenów."]],
+            "円": [["コーヒーは三百円です。", "コーヒーは さんびゃくえんです。", "Koohii wa sanbyaku-en desu.", "Kawa kosztuje 300 jenów."], ["五百円もっています。", "ごひゃくえん もっています。", "Gohyaku-en motte imasu.", "Mam przy sobie 500 jenów."]],
+            "半": [["今は三時半です。", "いまは さんじはんです。", "Ima wa sanjihan desu.", "Jest teraz wpół do czwartej."], ["半分たべました。", "はんぶん たべました。", "Hanbun tabemashita.", "Zjadłem połowę."]],
+            "日": [["今日はいい天気です。", "きょうは いい てんきです。", "Kyou wa ii tenki desu.", "Dzisiaj jest ładna pogoda."], ["日曜日にやすみます。", "にちようびに やすみます。", "Nichiyoubi ni yasumimasu.", "W niedzielę odpoczywam."]],
+            "月": [["月がとてもきれいです。", "つきが とても きれいです。", "Tsuki ga totemo kirei desu.", "Księżyc jest bardzo piękny."], ["月曜日はいそがしいです。", "げつようびは いそがしいです。", "Getsuyoubi wa isogashii desu.", "Poniedziałek jest pracowity."]],
+            "年": [["来年日本に行きます。", "らいねん にほんに いきます。", "Rainen Nihon ni ikimasu.", "W przyszłym roku pojadę do Japonii."], ["今年二十さいです。", "ことし はたちです。", "Kotoshi hatachi desu.", "W tym roku mam 20 lat."]],
+            "時": [["今何時ですか。", "いま なんじですか。", "Ima nanji desu ka?", "Która jest teraz godzina?"], ["時間がありません。", "じかんが ありません。", "Jikan ga arimasen.", "Nie mam czasu."]],
+            "分": [["日本語が分かります。", "にほんごが わかります。", "Nihongo ga wakarimasu.", "Rozumiem język japoński."], ["十分まってください。", "じゅっぷん まってください。", "Juppun matte kudasai.", "Proszę poczekać dziesięć minut."]],
+            "今": [["今なにをしていますか。", "いま なにを していますか。", "Ima nani o shite imasu ka?", "Co teraz robisz?"], ["今日はひまです。", "きょうは ひまです。", "Kyou wa hima desu.", "Dzisiaj mam wolne."]],
+            "午": [["午前中はうちにいます。", "ごぜんちゅうは うちに います。", "Gozenchuu wa uchi ni imasu.", "Przed południem jestem w domu."], ["午後二時にあいます。", "ごご にじに あいます。", "Gogo niji ni aimasu.", "Spotkamy się o 14:00."]],
+            "週": [["毎週テニスをします。", "まいしゅう テニスを します。", "Maishuu tenisu o shimasu.", "Co tydzień gram w tenisa."], ["来週テストがあります。", "らいしゅう テストが あります。", "Raishuu tesuto ga arimasu.", "W przyszłym tygodniu jest test."]],
+            "間": [["一時間べんきょうしました。", "いちじかん べんきょうしました。", "Ichijikan benkyou shimashita.", "Uczyłem się przez godzinę."], ["いすの間にかばんがあります。", "いすの あいだに かばんが あります。", "Isu no aida ni kaban ga arimasu.", "Torba jest między krzesłami."]],
+            "毎": [["毎日水を飲みます。", "まいにち みずを のみます。", "Mainichi mizu o nomimasu.", "Codziennie piję wodę."], ["毎朝六時におきます。", "まいあさ ろくじに おきます。", "Maiasa rokuji ni okimasu.", "Codziennie rano wstaję o szóstej."]],
+            "先": [["田中先生はやさしいです。", "たなかせんせいは やさしいです。", "Tanaka-sensei wa yasashii desu.", "Pan nauczyciel Tanaka jest miły."], ["先週えいがを見ました。", "せんしゅう えいがを みました。", "Senshuu eiga o mimashita.", "W zeszłym tygodniu oglądałem film."]],
+            "来": [["ともだちがうちに来ます。", "ともだちが うちに きます。", "Tomodachi ga uchi ni kimasu.", "Przyjaciel przychodzi do mojego domu."], ["来月りょこうします。", "らいげつ りょこうします。", "Raigetsu ryokou shimasu.", "W przyszłym miesiącu podróżuję."]],
+            "朝": [["朝ごはんを食べます。", "あさごはんを たべます。", "Asagohan o tabemasu.", "Jem śniadanie."], ["朝はコーヒーを飲みます。", "あさは コーヒーを のみます。", "Asa wa koohii o nomimasu.", "Rano piję kawę."]],
+            "火": [["火曜日にかいものをします。", "かようびに かいものを します。", "Kayoubi ni kaimono o shimasu.", "We wtorek robię zakupy."], ["花火がきれいです。", "はなびが きれいです。", "Hanabi ga kirei desu.", "Fajerwerki są piękne."]],
+            "水": [["水をください。", "みずを ください。", "Mizu o kudasai.", "Poproszę wodę."], ["水曜日にプールに行きます。", "すいようびに プールに いきます。", "Suiyoubi ni puuru ni ikimasu.", "W środę idę na basen."]],
+            "木": [["こうえんに木がたくさんあります。", "こうえんに きが たくさん あります。", "Kouen ni ki ga takusan arimasu.", "W parku jest dużo drzew."], ["木曜日にテストがあります。", "もくようびに テストが あります。", "Mokuyoubi ni tesuto ga arimasu.", "W czwartek jest sprawdzian."]],
+            "金": [["お金がたりません。", "おかねが たりません。", "Okane ga tarimasen.", "Brakuje mi pieniędzy."], ["金曜日にえいがを見ます。", "きんようびに えいがを みます。", "Kinyoubi ni eiga o mimasu.", "W piątek oglądam film."]],
+            "土": [["土曜日はやすみです。", "どようびは やすみです。", "Doyoubi wa yasumi desu.", "Sobota jest dniem wolnym."], ["ここに土があります。", "ここに つちが あります。", "Koko ni tsuchi ga arimasu.", "Tutaj jest ziemia."]],
+            "山": [["富士山はたかいです。", "ふじさんは たかいです。", "Fujisan wa takai desu.", "Góra Fuji jest wysoka."], ["山にのぼりたいです。", "やまに のぼりたいです。", "Yama ni noboritai desu.", "Chcę się wspiąć na górę."]],
+            "川": [["この川はながいです。", "この かわは ながいです。", "Kono kawa wa nagai desu.", "Ta rzeka jest długa."], ["川でさかなを見ました。", "かわで さかなを みました。", "Kawa de sakana o mimashita.", "Widziałem ryby w rzece."]],
+            "天": [["今日はいい天気ですね。", "きょうは いい てんきですね。", "Kyou wa ii tenki desu ne.", "Ładna dziś pogoda, prawda?"], ["あしたの天気はあめです。", "あしたの てんきは あめです。", "Ashita no tenki wa ame desu.", "Jutro będzie padać."]],
+            "気": [["お元気ですか。", "おげんきですか。", "Ogenki desu ka?", "Jak się masz?"], ["きにしないでください。", "きに しないでください。", "Ki ni shinaide kudasai.", "Nie przejmuj się tym."]],
+            "雨": [["雨がふっています。", "あめが ふっています。", "Ame ga futte imasu.", "Pada deszcz."], ["あしたは雨でしょう。", "あしたは あめでしょう。", "Ashita wa ame deshou.", "Jutro pewnie będzie padać."]],
+            "花": [["この花はきれいです。", "この はなは きれいです。", "Kono hana wa kirei desu.", "Ten kwiat jest piękny."], ["花をかいました。", "はなを かいました。", "Hana o kaimashita.", "Kupiłem kwiaty."]],
+            "上": [["つくえの上に本があります。", "つくえの うえに ほんが あります。", "Tsukue no ue ni hon ga arimasu.", "Na biurku leży książka."], ["日本語が上手です。", "にほんごが じょうずです。", "Nihongo ga jouzu desu.", "Świetnie mówisz po japońsku."]],
+            "下": [["いすの下にねこがいます。", "いすの したに ねこが います。", "Isu no shita ni neko ga imasu.", "Pod krzesłem jest kot."], ["ちかてつは早いです。", "ちかてつは はやいです。", "Chikatetsu wa hayai desu.", "Metro jest szybkie."]],
+            "中": [["はこの中にりんごがあります。", "は この なかに りんごが あります。", "Hako no naka ni ringo ga arimasu.", "W pudełku jest jabłko."], ["中国へ行きました。", "ちゅうごくへ いきました。", "Chuugoku e ikimashita.", "Pojechałem do Chin."]],
+            "外": [["外はさむいです。", "そとは さむいです。", "Soto wa samui desu.", "Na zewnątrz jest zimno."], ["外国のともだちがいます。", "がいこくの ともだちが います。", "Gaikoku no tomodachi ga imasu.", "Mam przyjaciela z zagranicy."]],
+            "右": [["右にまがってください。", "みぎに まがってください。", "Migi ni magatte kudasai.", "Proszę skręcić w prawo."], ["右手にペンをもっています。", "みぎてに ペンを もっています。", "Migite ni pen o motte imasu.", "W prawej ręce trzymam długopis."]],
+            "左": [["左にぎんこうがあります。", "ひだりに ぎんこうが あります。", "Hidari ni ginkou ga arimasu.", "Po lewej jest bank."], ["左へいってください。", "ひだりへ いってください。", "Hidari e itte kudasai.", "Proszę iść w lewo."]],
+            "前": [["えきの前でまっています。", "えきの まえで まっています。", "Eki no mae de matte imasu.", "Czekam przed stacją."], ["お名前はなんですか。", "おなまえは なんですか。", "Onamae wa nan desu ka?", "Jak masz na imię?"]],
+            "後": [["いえの後ろに木があります。", "いえの うしろに きが あります。", "Ie no ushiro ni ki ga arimasu.", "Za domem jest drzewo."], ["じゅぎょうの後でたべます。", "じゅぎょうの あとで たべます。", "Jugyou no ato de tabemasu.", "Zjem po lekcji."]],
+            "東": [["東京は大きいまちです。", "とうきょうは おおきい まちです。", "Toukyou wa ookii machi desu.", "Tokio to duże miasto."], ["東口で会いましょう。", "ひがしぐちで あいましょう。", "Higashiguchi de aimashou.", "Spotkajmy się przy wschodnim wyjściu."]],
+            "西": [["西の空が赤いです。", "にしの そらが あかいです。", "Nishi no sora ga akai desu.", "Zachodnie niebo jest czerwone."], ["えきの西に店があります。", "えきの にしに みせが あります。", "Eki no nishi ni mise ga arimasu.", "Na zachód od stacji jest sklep."]],
+            "南": [["南のまちはあたたかいです。", "みなみの まちは あたたかいです。", "Minami no machi wa atatakai desu.", "W miastach na południu jest ciepło."], ["南口から出ます。", "みなみぐちから でます。", "Minamiguchi kara demasu.", "Wychodzę wyjściem południowym."]],
+            "北": [["北はさむいです。", "きたは さむいです。", "Kita wa samui desu.", "Na północy jest zimno."], ["北海道へ行きたいです。", "ほっかいどうへ いきたいです。", "Hokkaidou e ikitai desu.", "Chcę pojechać na Hokkaido."]],
+            "人": [["あの人は学生です。", "あの ひとは がくせいです。", "Ano hito wa gakusei desu.", "Tamta osoba jest studentem."], ["日本人のともだちがいます。", "にほんじんの ともだちが います。", "Nihonjin no tomodachi ga imasu.", "Mam japońskiego przyjaciela."]],
+            "男": [["あの男の子はげんきです。", "あの おとこのこは げんきです。", "Ano otokonoko wa genki desu.", "Tamten chłopiec jest pełen energii."], ["男の人が三人います。", "おとこのひとが さんにん います。", "Otoko no hito ga sannin imasu.", "Jest trzech mężczyzn."]],
+            "女": [["あの女の人は先生です。", "あの おんなのひとは せんせいです。", "Ano onna no hito wa sensei desu.", "Tamta kobieta jest nauczycielką."], ["女の子がうたっています。", "おんなのこが うたっています。", "Onnanoko ga utatte imasu.", "Dziewczynka śpiewa."]],
+            "子": [["子どもがあそんでいます。", "こどもが あそんでいます。", "Kodomo ga asonde imasu.", "Dziecko się bawi."], ["かわいい子ですね。", "かわいい こですね。", "Kawaii ko desu ne.", "Urocze dziecko, prawda?"]],
+            "父": [["父は会社で働いています。", "ちちは かいしゃで はたらいています。", "Chichi wa kaisha de hataraite imasu.", "Mój ojciec pracuje w firmie."], ["父はコーヒーがすきです。", "ちちは コーヒーが すきです。", "Chichi wa koohii ga suki desu.", "Mój tata lubi kawę."]],
+            "母": [["母は料理が上手です。", "ははは りょうりが じょうずです。", "Haha wa ryouri ga jouzu desu.", "Moja mama dobrze gotuje."], ["母は今家にいます。", "ははは いま いえに います。", "Haha wa ima ie ni imasu.", "Moja mama jest teraz w domu."]],
+            "友": [["友だちとえいがを見ました。", "ともだちと えいがを みました。", "Tomodachi to eiga o mimashita.", "Obejrzałem film z przyjacielem."], ["いい友だちがいます。", "いい ともだちが います。", "Ii tomodachi ga imasu.", "Mam dobrego przyjaciela."]],
+            "目": [["目が大きいです。", "めが おおきいです。", "Me ga ookii desu.", "Oczy są duże."], ["目がつかれました。", "めが つかれました。", "Me ga tsukaremashita.", "Zmęczyły mi się oczy."]],
+            "耳": [["いぬの耳が長いです。", "いぬの みみが ながいです。", "Inu no mimi ga nagai desu.", "Pies ma długie uszy."], ["耳がいいですね。", "みみが いいですね。", "Mimi ga ii desu ne.", "Masz dobry słuch!"]],
+            "口": [["大きい口をあけてください。", "おおきい くちを あけてください。", "Ookii kuchi o akete kudasai.", "Proszę szeroko otworzyć usta."], ["えきの入口はここです。", "えきの いりぐちは ここです。", "Eki no iriguchi wa koko desu.", "Wejście na stację jest tutaj."]],
+            "手": [["手をあらってください。", "てを あらってください。", "Te o aratte kudasai.", "Proszę umyć ręce."], ["友だちに手紙を書きました。", "ともだちに てがみを かきました。", "Tomodachi ni tegami o kakimashita.", "Napisałem list do przyjaciela."]],
+            "足": [["足がいたいです。", "あしが いたいです。", "Ashi ga itai desu.", "Boli mnie noga."], ["お金が足ります。", "おかねが たります。", "Okane ga tarimasu.", "Wystarczy pieniędzy."]],
+            "見": [["テレビを見ます。", "テレビを みます。", "Terebi o mimasu.", "Oglądam telewizję."], ["日本のえいがを見ました。", "にほんの えいがを みました。", "Nihon no eiga o mimashita.", "Obejrzałem japoński film."]],
+            "聞": [["おんがくを聞きます。", "おんがくを ききます。", "Ongaku o kikimasu.", "Słucham muzyki."], ["先生に聞きました。", "せんせいに ききました。", "Sensei ni kikimashita.", "Zapytałem nauczyciela."]],
+            "書": [["ノートに名前を書きます。", "ノートに なまえを かきます。", "Nooto ni namae o kakimasu.", "Piszę imię w zeszycie."], ["手紙を書いています。", "てがみを かいています。", "Tegami o kaite imasu.", "Piszę list."]],
+            "読": [["毎日ほんを読みます。", "まいにち ほんを よみます。", "Mainichi hon o yomimasu.", "Codziennie czytam książkę."], ["しんぶんを読みました。", "しんぶんを よみました。", "Shinbun o yomimashita.", "Przeczytałem gazetę."]],
+            "話": [["日本語を話します。", "にほんごを はなします。", "Nihongo o hanashimasu.", "Mówię po japońsku."], ["母と電話で話しました。", "ははと でんわで はなしました。", "Haha to denwa de hanashimashita.", "Rozmawiałem z mamą przez telefon."]],
+            "買": [["スーパーでパンを買います。", "スーパーで パンを かいます。", "Suupaa de pan o kaimasu.", "Kupuję chleb w supermarkecie."], ["新しいくつを買いました。", "あたらしい くつを かいました。", "Atarashii kutsu o kaimashita.", "Kupiłem nowe buty."]],
+            "行": [["がっこうへ行きます。", "がっこうへ いきます。", "Gakkou e ikimasu.", "Idę do szkoły."], ["きのうぎんこうに行きました。", "きのう ぎんこうに いきました。", "Kinou ginkou ni ikimashita.", "Wczoraj poszedłem do banku."]],
+            "出": [["へやから出ます。", "へやから でます。", "Heya kara demasu.", "Wychodzę z pokoju."], ["出口はあそこです。", "でぐちは あそこです。", "Deguchi wa asoko desu.", "Wyjście jest tam."]],
+            "入": [["おふろに入ります。", "おふろに はいります。", "Ofuro ni hairimasu.", "Wchodzę do wanny (biorę kąpiel)."], ["カフェに入りましょう。", "カフェに はいりましょう。", "Kafe ni hairimashou.", "Wejdźmy do kawiarni."]],
+            "食": [["すしを食べます。", "すしを たべます。", "Sushi o tabemasu.", "Jem sushi."], ["いっしょに食べませんか。", "いっしょに たべませんか。", "Issho ni tabemasen ka?", "Zjesz ze mną?"]],
+            "飲": [["おちゃを飲みます。", "おちゃを のみます。", "Ocha o nomimasu.", "Piję herbatę."], ["冷たい水を飲みました。", "つめたい みずを のみました。", "Tsumetai mizu o nomimashita.", "Wypiłem zimną wodę."]],
+            "会": [["駅で友だちに会います。", "えきで ともだちに あいます。", "Eki de tomodachi ni aimasu.", "Spotkam przyjaciela na stacji."], ["あした会えませんか。", "あした あえませんか。", "Ashita aemasen ka?", "Czy możemy się jutro spotkać?"]],
+            "休": [["すこし休みます。", "すこし やすみます。", "Sukoshi yasumimasu.", "Trochę odpocznę."], ["あしたは休みです。", "あしたは やすみです。", "Ashita wa yasumi desu.", "Jutro mam wolne."]],
+            "立": [["ここに立ってください。", "ここに たってください。", "Koko ni tatte kudasai.", "Proszę tutaj stanąć."], ["ドアのまえに立っています。", "ドアの まえに たっています。", "Doa no mae ni tatte imasu.", "Stoję przed drzwiami."]],
+            "言": [["もう一度言ってください。", "もう いちど いってください。", "Mou ichido itte kudasai.", "Proszę powiedzieć jeszcze raz."], ["「ありがとう」と言いました。", "「ありがとう」と いいました。", "'Arigatou' to iimashita.", "Powiedziałem 'dziękuję'."]],
+            "生": [["わたしは学生です。", "わたしは がくせいです。", "Watashi wa gakusei desu.", "Jestem studentem."], ["日本で生まれました。", "にほんで うまれました。", "Nihon de umaremashita.", "Urodziłem się w Japonii."]],
+            "大": [["大きい犬がいます。", "おおきい いぬが います。", "Ookii inu ga imasu.", "Jest duży pies."], ["大学で勉強しています。", "だいがくで べんきょうしています。", "Daigaku de benkyou shite imasu.", "Studiuję na uniwersytecie."]],
+            "小": [["小さいかばんを買いました。", "ちいさい かばんを かいました。", "Chiisai kaban o kaimashita.", "Kupiłem małą torbę."], ["この字は小さいです。", "この じは ちいさいです。", "Kono ji wa chiisai desu.", "Ten znak jest mały."]],
+            "高": [["このとけいは高いです。", "この とけいは たかいです。", "Kono tokei wa takai desu.", "Ten zegarek jest drogi."], ["あの山は高いです。", "あの やまは たかいです。", "Ano yama wa takai desu.", "Tamta góra jest wysoka."]],
+            "安": [["この店は安いです。", "この みせは やすいです。", "Kono mise wa yasui desu.", "Ten sklep jest tani."], ["安いくるまをかいました。", "やすい くるまを かいました。", "Yasui kuruma o kaimashita.", "Kupiłem tani samochód."]],
+            "新": [["新しい本を読みます。", "あたらしい ほんを よみます。", "Atarashii hon o yomimasu.", "Czytam nową książkę."], ["新しい携帯がほしいです。", "あたらしい けいたいが ほしいです。", "Atarashii keitai ga hoshii desu.", "Chcę nowy telefon."]],
+            "古": [["古いおてらを見ました。", "ふるい おてらを みました。", "Furui otera o mimashita.", "Obejrzałem starą świątynię."], ["このうちは古いです。", "この うちは ふるいです。", "Kono uchi wa furui desu.", "Ten dom jest stary."]],
+            "長": [["かみは長いです。", "かみは ながいです。", "Kami wa nagai desu.", "Włosy są długie."], ["長い手紙をもらいました。", "ながい てがみを もらいました。", "Nagai tegami o moraimashita.", "Dostałem długi list."]],
+            "多": [["今日は人が多いです。", "きょうは ひとが おおいです。", "Kyou wa hito ga ooi desu.", "Dzisiaj jest dużo ludzi."], ["しゅくだいが多いです。", "しゅくだいが おおいです。", "Shukudai ga ooi desu.", "Jest dużo pracy domowej."]],
+            "少": [["日本語が少し分かります。", "にほんごが すこし わかります。", "Nihongo ga sukoshi wakarimasu.", "Trochę rozumiem po japońsku."], ["水がすこしあります。", "みずが すこし あります。", "Mizu ga sukoshi arimasu.", "Jest trochę wody."]],
+            "白": [["白いねこがすきです。", "しろい ねこが すきです。", "Shiroi neko ga suki desu.", "Lubię białe koty."], ["白いシャツを買いました。", "しろい シャツを かいました。", "Shiroi shatsu o kaimashita.", "Kupiłem białą koszulę."]],
+            "黒": [["黒いかばんを持っています。", "くろい かばんを もっています。", "Kuroi kaban o motte imasu.", "Mam czarną torbę."], ["黒いコーヒーを飲みます。", "くろい コーヒーを のみます。", "Kuroi koohii o nomimasu.", "Piję czarną kawę."]],
+            "赤": [["赤いりんごを食べます。", "あかい りんごを たべます。", "Akai ringo o tabemasu.", "Jem czerwone jabłko."], ["赤い花を買いました。", "あかい はなを かいました。", "Akai hana o kaimashita.", "Kupiłem czerwone kwiaty."]],
+            "本": [["ほんを二さつ買いました。", "ほんを にさつ かいました。", "Hon o nisatsu kaimashita.", "Kupiłem dwie książki."], ["日本はおもしろいです。", "にほんは おもしろいです。", "Nihon wa omoshiroi desu.", "Japonia jest interesująca."]],
+            "学": [["毎日学校へ行きます。", "まいにち がっこうへ いきます。", "Mainichi gakkou e ikimasu.", "Codziennie chodzę do szkoły."], ["わたしは学生です。", "わたしは がくせいです。", "Watashi wa gakusei desu.", "Jestem studentem."]],
+            "校": [["学校はえきのちかくです。", "がっこうは えきの ちかくです。", "Gakkou wa eki no chikaku desu.", "Szkoła jest blisko stacji."], ["高校の友だちに会いました。", "こうこうの ともだちに あいました。", "Koukou no tomodachi ni aimashita.", "Spotkałem przyjaciela z liceum."]],
+            "名": [["お名前を教えてください。", "おなまえを おしえてください。", "Onamae o oshiete kudasai.", "Podaj mi proszę swoje imię."], ["きょうとは有名なまちです。", "きょうとは ゆうめいな まちです。", "Kyouto wa yuumei na machi desu.", "Kioto to słynne miasto."]],
+            "語": [["日本語のべんきょうがすきです。", "にほんごの べんきょうが すきです。", "Nihongo no benkyou ga suki desu.", "Lubię uczyć się japońskiego."], ["英語を話せますか。", "えいごを はなせますか。", "Eigo o hanasemasu ka?", "Czy mówisz po angielsku?"]],
+            "国": [["国はどちらですか。", "くには どちらですか。", "Kuni wa dochira desu ka?", "Z jakiego kraju pochodzisz?"], ["外国へ行きたいです。", "がいこくへ いきたいです。", "Gaikoku e ikitai desu.", "Chcę pojechać za granicę."]],
+            "車": [["車でかいしゃへ行きます。", "くるまで かいしゃへ いきます。", "Kuruma de kaisha e ikimasu.", "Jadę do pracy samochodem."], ["電車がおくれました。", "でんしゃが おくれました。", "Densha ga okuremashita.", "Pociąg się spóźnił."]],
+            "電": [["毎日電車にのります。", "まいにち でんしゃに のります。", "Mainichi densha ni norimasu.", "Codziennie jeżdżę pociągiem."], ["でんきをけしてください。", "でんきを けしてください。", "Denki o keshite kudasai.", "Proszę zgasić światło."]],
+            "駅": [["駅でまっています。", "えきで まっています。", "Eki de matte imasu.", "Czekam na stacji."], ["駅まであるいて五分です。", "えきまで あるいて ごふんです。", "Eki made aruite gofun desu.", "Na stację jest 5 minut pieszo."]],
+            "店": [["この店はパンがおいしいです。", "この みせは パンが おいしいです。", "Kono mise wa pan ga oishii desu.", "Ten sklep ma pyszny chleb."], ["店は何時までですか。", "みせは なんじまでですか。", "Mise wa nanji made desu ka?", "Do której otwarty jest sklep?"]]
+        };
+
+        // ============================================================
+        // STAN APLIKACJI & LOCALSTORAGE
+        // ============================================================
+        const STORAGE_KEY = 'kanji_n5_progress_v1';
+
+        const defaultState = {
+            mastered: [], // tablica znaków kanji, np. ["日", "月"]
+            stats: {
+                quiz: { total: 0, correct: 0 },
+                reading: { total: 0, correct: 0 }
+            },
+            mistakes: {}, // obiekt { "日": 3, "水": 1 }
+            streak: 0,
+            lastActiveDate: null,
+            todayCount: 0
+        };
+
+        let appState = loadState();
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return JSON.parse(JSON.stringify(defaultState));
+                const parsed = JSON.parse(raw);
+                return { ...JSON.parse(JSON.stringify(defaultState)), ...parsed };
+            } catch (e) {
+                return JSON.parse(JSON.stringify(defaultState));
+            }
+        }
+
+        function saveState() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            updateHeader();
+        }
+
+        function recordAnswer(kanjiChar, isCorrect, mode) {
+            const today = new Date().toISOString().split('T')[0];
+
+            // Aktualizacja serii (streak)
+            if (appState.lastActiveDate !== today) {
+                const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+                if (appState.lastActiveDate === yesterday) {
+                    appState.streak += 1;
+                } else {
+                    appState.streak = 1;
+                }
+                appState.lastActiveDate = today;
+                appState.todayCount = 0;
+            }
+
+            appState.todayCount += 1;
+            appState.stats[mode].total += 1;
+            if (isCorrect) {
+                appState.stats[mode].correct += 1;
+            } else {
+                appState.mistakes[kanjiChar] = (appState.mistakes[kanjiChar] || 0) + 1;
+            }
+
+            saveState();
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('opacity-0');
+            setTimeout(() => t.classList.add('opacity-0'), 2200);
+        }
+
+        function updateHeader() {
+            document.getElementById('header-streak').textContent = appState.streak;
+            document.getElementById('header-subtitle').textContent = `${appState.mastered.length} / ${KANJI_DATA.length} opanowanych`;
+        }
+
+        // ============================================================
+        // NAWIGACJA (BOTTOM TAB BAR)
+        // ============================================================
+        const navButtons = document.querySelectorAll('.nav-btn');
+        const tabSections = document.querySelectorAll('.tab-content');
+
+        navButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.tab;
+                navButtons.forEach(b => {
+                    b.classList.remove('text-accent');
+                    b.classList.add('text-slate-400');
+                });
+                btn.classList.add('text-accent');
+                btn.classList.remove('text-slate-400');
+
+                tabSections.forEach(s => s.classList.add('hidden'));
+                document.getElementById(`tab-${target}`).classList.remove('hidden');
+
+                if (target === 'stats') renderStats();
+                if (target === 'quiz' && !currentQuizItem) nextQuizQuestion();
+                if (target === 'reading' && !currentReadingItem) nextReadingQuestion();
+            });
+        });
+
+        // ============================================================
+        // ZAKŁADKA: PRZEGLĄD (Siatka & Fiszka)
+        // ============================================================
+        let currentCategory = 'Wszystkie';
+        let currentStatus = 'all';
+        let currentSearch = '';
+        let isFlashcardView = false;
+        let filteredKanji = [...KANJI_DATA];
+        let fcIndex = 0;
+
+        function applyFilters() {
+            const q = currentSearch.trim().toLowerCase();
+            filteredKanji = KANJI_DATA.filter(item => {
+                const matchCat = currentCategory === 'Wszystkie' || item.category === currentCategory;
+                const isMastered = appState.mastered.includes(item.kanji);
+                const matchStatus = currentStatus === 'all' || (currentStatus === 'mastered' && isMastered) || (currentStatus === 'learning' && !isMastered);
+                const matchSearch = !q ||
+                    item.kanji.includes(q) ||
+                    item.meaning.toLowerCase().includes(q) ||
+                    item.on.toLowerCase().includes(q) ||
+                    item.kun.toLowerCase().includes(q) ||
+                    item.romaji.some(r => r.toLowerCase().includes(q));
+                return matchCat && matchStatus && matchSearch;
+            });
+
+            if (fcIndex >= filteredKanji.length) fcIndex = 0;
+            renderBrowseGrid();
+            renderFlashcard();
+        }
+
+        function renderBrowseGrid() {
+            const grid = document.getElementById('browse-grid-view');
+            grid.innerHTML = '';
+
+            if (filteredKanji.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-10 text-sm text-slate-400">Brak znaków spełniających kryteria.</div>`;
+                return;
+            }
+
+            filteredKanji.forEach(item => {
+                const isMastered = appState.mastered.includes(item.kanji);
+                const card = document.createElement('button');
+                card.className = `relative aspect-square rounded-2xl border flex flex-col items-center justify-center p-1.5 transition active:scale-95 ${
+                    isMastered
+                        ? 'bg-emerald-950/30 border-emerald-500/40 text-white'
+                        : 'bg-bgCard border-slate-700/80 hover:border-accent/60 text-white'
+                }`;
+                card.innerHTML = `
+                    ${isMastered ? '<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400"></span>' : ''}
+                    <span class="font-jp text-3xl font-bold leading-none">${item.kanji}</span>
+                    <span class="text-[9px] text-slate-400 mt-1.5 truncate w-full text-center">${item.meaning.split(',')[0]}</span>
+                `;
+                card.addEventListener('click', () => openKanjiModal(item));
+                grid.appendChild(card);
+            });
+        }
+
+        function renderFlashcard() {
+            const container = document.getElementById('flashcard-container');
+            container.classList.remove('flipped');
+
+            if (filteredKanji.length === 0) {
+                document.getElementById('fc-counter').textContent = '0 / 0';
+                document.getElementById('fc-kanji').textContent = '-';
+                document.getElementById('fc-back-meaning').textContent = 'Brak znaków';
+                return;
+            }
+
+            const item = filteredKanji[fcIndex];
+            const isMastered = appState.mastered.includes(item.kanji);
+
+            document.getElementById('fc-counter').textContent = `${fcIndex + 1} / ${filteredKanji.length}`;
+            document.getElementById('fc-category').textContent = item.category;
+            document.getElementById('fc-kanji').textContent = item.kanji;
+            document.getElementById('fc-status-badge').classList.toggle('hidden', !isMastered);
+
+            document.getElementById('fc-back-kanji').textContent = item.kanji;
+            document.getElementById('fc-back-meaning').textContent = item.meaning;
+            document.getElementById('fc-back-cat').textContent = item.category;
+            document.getElementById('fc-on').textContent = item.on || '—';
+            document.getElementById('fc-kun').textContent = item.kun || '—';
+            document.getElementById('fc-examples').innerHTML = item.examples.map(ex => `<div class="bg-slate-800/50 px-2.5 py-1.5 rounded-lg">${ex}</div>`).join('');
+
+            const sList = KANJI_SENTENCES[item.kanji] || [];
+            document.getElementById('fc-sentences').innerHTML = sList.slice(0, 2).map(s => `
+                <div class="bg-slate-800/60 border border-slate-700/60 px-2.5 py-1.5 rounded-lg text-[11px] leading-snug">
+                    <div class="font-jp text-white font-medium">${s[0]}</div>
+                    <div class="text-slate-400 text-[10px]">${s[3]}</div>
+                </div>
+            `).join('');
+
+            const btn = document.getElementById('fc-toggle-mastered-btn');
+            if (isMastered) {
+                btn.className = 'flex-1 py-3.5 rounded-2xl font-semibold text-sm bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center justify-center gap-2';
+                btn.innerHTML = '<span>Cofnij do powtórki</span>';
+            } else {
+                btn.className = 'flex-1 py-3.5 rounded-2xl font-semibold text-sm bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-600/30 active:scale-95 transition flex items-center justify-center gap-2';
+                btn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>Oznacz jako opanowane</span>';
+            }
+        }
+
+        // Eventy zakładki Przegląd
+        document.getElementById('search-input').addEventListener('input', e => {
+            currentSearch = e.target.value;
+            applyFilters();
+        });
+
+        document.querySelectorAll('.status-filter').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentStatus = btn.dataset.status;
+                document.querySelectorAll('.status-filter').forEach(b => {
+                    b.className = 'status-filter flex-1 py-1.5 px-2 rounded-lg text-xs font-medium bg-bgCard text-slate-300 border border-slate-700 transition';
+                });
+                btn.className = 'status-filter flex-1 py-1.5 px-2 rounded-lg text-xs font-medium bg-accent text-white transition';
+                applyFilters();
+            });
+        });
+
+        document.querySelectorAll('.cat-filter').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentCategory = btn.dataset.cat;
+                document.querySelectorAll('.cat-filter').forEach(b => {
+                    b.className = 'cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-bgCard text-slate-400 border border-slate-700/80';
+                });
+                btn.className = 'cat-filter whitespace-nowrap px-3 py-1 rounded-full text-xs font-medium bg-slate-700 text-white';
+                applyFilters();
+            });
+        });
+
+        document.getElementById('toggle-view-btn').addEventListener('click', () => {
+            isFlashcardView = !isFlashcardView;
+            document.getElementById('browse-grid-view').classList.toggle('hidden', isFlashcardView);
+            document.getElementById('browse-flashcard-view').classList.toggle('hidden', !isFlashcardView);
+            document.getElementById('icon-view-flashcard').classList.toggle('hidden', isFlashcardView);
+            document.getElementById('icon-view-grid').classList.toggle('hidden', !isFlashcardView);
+        });
+
+        document.getElementById('flashcard-container').addEventListener('click', function() {
+            this.classList.toggle('flipped');
+        });
+
+        document.getElementById('fc-prev-btn').addEventListener('click', () => {
+            if (!filteredKanji.length) return;
+            fcIndex = (fcIndex - 1 + filteredKanji.length) % filteredKanji.length;
+            renderFlashcard();
+        });
+
+        document.getElementById('fc-next-btn').addEventListener('click', () => {
+            if (!filteredKanji.length) return;
+            fcIndex = (fcIndex + 1) % filteredKanji.length;
+            renderFlashcard();
+        });
+
+        document.getElementById('fc-toggle-mastered-btn').addEventListener('click', () => {
+            if (!filteredKanji.length) return;
+            toggleMastered(filteredKanji[fcIndex].kanji);
+            renderFlashcard();
+            renderBrowseGrid();
+        });
+
+        document.getElementById('fc-open-stroke-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!filteredKanji.length) return;
+            openKanjiModal(filteredKanji[fcIndex]);
+        });
+
+        function toggleMastered(kanjiChar) {
+        // Modal szczegółów Kanji + Wizualizacja Kolejności Kresek (KanjiVG)
+        let modalKanjiChar = null;
+        let showSentenceRomaji = true;
+        let showSentencePL = true;
+        let showStrokeNumbers = true;
+        let strokePaths = [];
+        let currentStrokeStep = 0; // 0 = pokazane wszystkie
+        let strokeAnimTimers = [];
+
+        function getKanjiVGUrl(char) {
+            const hex = char.codePointAt(0).toString(16).toLowerCase().padStart(5, '0');
+            return `https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg/kanji/${hex}.svg`;
+        }
+
+        function clearStrokeTimers() {
+            strokeAnimTimers.forEach(t => clearTimeout(t));
+            strokeAnimTimers = [];
+        }
+
+        function renderSentencesInModal(kanjiChar) {
+            const container = document.getElementById('modal-sentences');
+            const list = KANJI_SENTENCES[kanjiChar] || [];
+            if (list.length === 0) {
+                container.innerHTML = `<div class="text-xs text-slate-400">Brak zdań przykładowych.</div>`;
+                return;
+            }
+            container.innerHTML = list.map(s => `
+                <div class="bg-slate-800/60 border border-slate-700/70 p-3 rounded-xl space-y-1">
+                    <div class="font-jp text-sm font-medium text-white">${s[0]}</div>
+                    <div class="font-jp text-[11px] text-indigo-300/90">${s[1]}</div>
+                    ${showSentenceRomaji ? `<div class="text-[11px] text-slate-400 italic">${s[2]}</div>` : ''}
+                    ${showSentencePL ? `<div class="text-xs text-emerald-300 font-medium pt-0.5">${s[3]}</div>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function updateStrokeCounter() {
+            const el = document.getElementById('stroke-counter');
+            if (!strokePaths.length) {
+                el.textContent = '—';
+            } else if (currentStrokeStep === 0) {
+                el.textContent = `${strokePaths.length} kresek`;
+            } else {
+                el.textContent = `Kreska ${currentStrokeStep} / ${strokePaths.length}`;
+            }
+        }
+
+        function resetStrokeView() {
+            clearStrokeTimers();
+            currentStrokeStep = 0;
+            strokePaths.forEach(p => {
+                p.classList.remove('stroke-animating', 'active-stroke', 'dim-stroke');
+                p.style.strokeDasharray = '';
+                p.style.strokeDashoffset = '';
+                p.style.opacity = '1';
+            });
+            updateStrokeCounter();
+        }
+
+        function animateStrokes() {
+            if (!strokePaths.length) return;
+            clearStrokeTimers();
+            currentStrokeStep = 0;
+
+            strokePaths.forEach(p => {
+                const len = p.getTotalLength ? p.getTotalLength() : 100;
+                p.classList.remove('stroke-animating', 'active-stroke', 'dim-stroke');
+                p.style.strokeDasharray = `${len}`;
+                p.style.strokeDashoffset = `${len}`;
+                p.style.opacity = '0.15';
+            });
+
+            let delay = 50;
+            strokePaths.forEach((p, idx) => {
+                const durationMs = 520;
+                const timer = setTimeout(() => {
+                    currentStrokeStep = idx + 1;
+                    updateStrokeCounter();
+                    p.style.opacity = '1';
+                    p.classList.add('active-stroke');
+                    p.style.setProperty('--stroke-duration', `${durationMs / 1000}s`);
+                    void p.getBoundingClientRect();
+                    p.classList.add('stroke-animating');
+                    const doneTimer = setTimeout(() => {
+                        p.classList.remove('active-stroke');
+                    }, durationMs);
+                    strokeAnimTimers.push(doneTimer);
+                }, delay);
+                strokeAnimTimers.push(timer);
+                delay += durationMs + 110;
+            });
+        }
+
+        function applyStepStrokeView(step) {
+            if (!strokePaths.length) return;
+            clearStrokeTimers();
+            currentStrokeStep = step;
+            strokePaths.forEach((p, idx) => {
+                p.classList.remove('stroke-animating', 'active-stroke', 'dim-stroke');
+                p.style.strokeDasharray = '';
+                p.style.strokeDashoffset = '';
+                if (idx + 1 < step) {
+                    p.style.opacity = '1';
+                } else if (idx + 1 === step) {
+                    p.style.opacity = '1';
+                    p.classList.add('active-stroke');
+                } else {
+                    p.style.opacity = '0.25';
+                    p.classList.add('dim-stroke');
+                }
+            });
+            updateStrokeCounter();
+        }
+
+        async function loadKanjiVG(char) {
+            const container = document.getElementById('stroke-svg-container');
+            clearStrokeTimers();
+            strokePaths = [];
+            currentStrokeStep = 0;
+            updateStrokeCounter();
+            container.innerHTML = `<span class="text-xs text-slate-400">Ładowanie diagramu kresek...</span>`;
+
+            const url = getKanjiVGUrl(char);
+            try {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const svgText = await res.text();
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(svgText, 'image/svg+xml');
+                const svgEl = doc.querySelector('svg');
+                if (!svgEl) throw new Error('Brak SVG');
+
+                svgEl.removeAttribute('width');
+                svgEl.removeAttribute('height');
+                svgEl.classList.add('kanjivg-svg');
+                if (!showStrokeNumbers) svgEl.classList.add('hide-numbers');
+
+                // Usuń atrybuty style z oryginalnego KanjiVG, aby przejął je nasz ciemny motyw
+                svgEl.querySelectorAll('g').forEach(g => g.removeAttribute('style'));
+                svgEl.querySelectorAll('path').forEach(p => p.removeAttribute('style'));
+                svgEl.querySelectorAll('text').forEach(t => t.removeAttribute('style'));
+
+                container.innerHTML = '';
+                container.appendChild(svgEl);
+
+                strokePaths = Array.from(svgEl.querySelectorAll('path'));
+                updateStrokeCounter();
+            } catch (err) {
+                container.innerHTML = `
+                    <div class="text-center p-3 space-y-2">
+                        <div class="text-xs text-slate-400">Brak połączenia z CDN KanjiVG.</div>
+                        <a href="https://jisho.org/search/${encodeURIComponent(char)}%20%23kanji" target="_blank" rel="noopener" class="inline-block text-xs font-semibold px-3 py-1.5 rounded-lg bg-accent/20 text-indigo-300 border border-indigo-500/30 hover:bg-accent/30">
+                            Otwórz kolejność kresek na Jisho.org →
+                        </a>
+                    </div>
+                `;
+            }
+        }
+
+        function openKanjiModal(item) {
+            modalKanjiChar = item.kanji;
+            document.getElementById('modal-cat').textContent = item.category;
+            document.getElementById('modal-kanji').textContent = item.kanji;
+            document.getElementById('modal-meaning').textContent = item.meaning;
+            document.getElementById('modal-on').textContent = item.on || '—';
+            document.getElementById('modal-kun').textContent = item.kun || '—';
+            document.getElementById('modal-examples').innerHTML = item.examples.map(e => `<div>${e}</div>`).join('');
+            renderSentencesInModal(item.kanji);
+            updateModalBtn();
+            document.getElementById('kanji-modal').classList.remove('hidden');
+            loadKanjiVG(item.kanji);
+        }
+
+        function updateModalBtn() {
+            const isMastered = appState.mastered.includes(modalKanjiChar);
+            const btn = document.getElementById('modal-toggle-mastered');
+            if (isMastered) {
+                btn.className = 'w-full py-3 rounded-xl font-semibold text-sm bg-slate-800 text-slate-300 border border-slate-700';
+                btn.textContent = 'Cofnij do powtórki';
+            } else {
+                btn.className = 'w-full py-3 rounded-xl font-semibold text-sm bg-emerald-600 text-white hover:bg-emerald-500';
+                btn.textContent = 'Oznacz jako opanowane';
+            }
+        }
+
+        document.getElementById('stroke-animate-btn').addEventListener('click', animateStrokes);
+        document.getElementById('stroke-reset-btn').addEventListener('click', resetStrokeView);
+        document.getElementById('stroke-numbers-btn').addEventListener('click', () => {
+            showStrokeNumbers = !showStrokeNumbers;
+            const svgEl = document.querySelector('#stroke-svg-container svg');
+            if (svgEl) svgEl.classList.toggle('hide-numbers', !showStrokeNumbers);
+        });
+        document.getElementById('stroke-prev-btn').addEventListener('click', () => {
+            if (!strokePaths.length) return;
+            const nextStep = currentStrokeStep <= 1 ? strokePaths.length : currentStrokeStep - 1;
+            applyStepStrokeView(nextStep);
+        });
+        document.getElementById('stroke-next-btn').addEventListener('click', () => {
+            if (!strokePaths.length) return;
+            const nextStep = currentStrokeStep >= strokePaths.length ? 1 : currentStrokeStep + 1;
+            applyStepStrokeView(nextStep);
+        });
+
+        document.getElementById('toggle-romaji-btn').addEventListener('click', function() {
+            showSentenceRomaji = !showSentenceRomaji;
+            this.classList.toggle('opacity-40', !showSentenceRomaji);
+            if (modalKanjiChar) renderSentencesInModal(modalKanjiChar);
+        });
+        document.getElementById('toggle-pl-btn').addEventListener('click', function() {
+            showSentencePL = !showSentencePL;
+            this.classList.toggle('opacity-40', !showSentencePL);
+            if (modalKanjiChar) renderSentencesInModal(modalKanjiChar);
+        });
+
+        document.getElementById('modal-close').addEventListener('click', () => {
+            clearStrokeTimers();
+            document.getElementById('kanji-modal').classList.add('hidden');
+        });
+        document.getElementById('kanji-modal').addEventListener('click', e => {
+            if (e.target.id === 'kanji-modal') {
+                clearStrokeTimers();
+                e.target.classList.add('hidden');
+            }
+        });
+        document.getElementById('modal-toggle-mastered').addEventListener('click', () => {
+            if (!modalKanjiChar) return;
+            toggleMastered(modalKanjiChar);
+            updateModalBtn();
+            applyFilters();
+        });
+
+        // ============================================================
+        // ZAKŁADKA: QUIZ (Wielokrotny wybór)
+        // ============================================================
+        let quizMode = 'kanji-to-meaning';
+        let currentQuizItem = null;
+        let quizAnswered = false;
+
+        document.querySelectorAll('.quiz-mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                quizMode = btn.dataset.mode;
+                document.querySelectorAll('.quiz-mode-btn').forEach(b => {
+                    b.className = 'quiz-mode-btn flex-1 py-2 text-xs font-semibold rounded-lg text-slate-400 transition';
+                });
+                btn.className = 'quiz-mode-btn flex-1 py-2 text-xs font-semibold rounded-lg bg-accent text-white transition';
+                nextQuizQuestion();
+            });
+        });
+
+        function shuffle(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function nextQuizQuestion() {
+            quizAnswered = false;
+            currentQuizItem = KANJI_DATA[Math.floor(Math.random() * KANJI_DATA.length)];
+
+            const distractors = shuffle(KANJI_DATA.filter(k => k.kanji !== currentQuizItem.kanji)).slice(0, 3);
+            const options = shuffle([currentQuizItem, ...distractors]);
+
+            const qEl = document.getElementById('quiz-question');
+            const labelEl = document.getElementById('quiz-prompt-label');
+            document.getElementById('quiz-feedback-info').classList.add('hidden');
+            document.getElementById('quiz-next-btn').classList.add('hidden');
+
+            if (quizMode === 'kanji-to-meaning') {
+                labelEl.textContent = 'Wybierz poprawne znaczenie';
+                qEl.textContent = currentQuizItem.kanji;
+                qEl.className = 'font-jp text-7xl font-bold text-white my-4';
+            } else {
+                labelEl.textContent = 'Wybierz pasujący znak kanji';
+                qEl.textContent = currentQuizItem.meaning;
+                qEl.className = 'font-sans text-3xl font-bold text-white my-6';
+            }
+
+            const optionsContainer = document.getElementById('quiz-options');
+            optionsContainer.innerHTML = '';
+            optionsContainer.className = quizMode === 'meaning-to-kanji' ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-2.5';
+
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                const isCorrect = opt.kanji === currentQuizItem.kanji;
+                btn.className = `w-full py-4 px-4 rounded-2xl bg-bgCard border border-slate-700 hover:border-slate-500 text-white font-semibold transition active:scale-95 ${
+                    quizMode === 'meaning-to-kanji' ? 'font-jp text-4xl' : 'text-sm text-left'
+                }`;
+                btn.textContent = quizMode === 'meaning-to-kanji' ? opt.kanji : opt.meaning;
+                btn.dataset.correct = isCorrect;
+
+                btn.addEventListener('click', () => handleQuizAnswer(btn, isCorrect));
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function handleQuizAnswer(clickedBtn, isCorrect) {
+            if (quizAnswered) return;
+            quizAnswered = true;
+
+            recordAnswer(currentQuizItem.kanji, isCorrect, 'quiz');
+
+            document.querySelectorAll('#quiz-options button').forEach(btn => {
+                btn.disabled = true;
+                if (btn.dataset.correct === 'true') {
+                    btn.className = btn.className.replace('bg-bgCard border-slate-700', 'bg-emerald-600/20 border-emerald-500 text-emerald-300');
+                } else if (btn === clickedBtn && !isCorrect) {
+                    btn.className = btn.className.replace('bg-bgCard border-slate-700', 'bg-rose-600/20 border-rose-500 text-rose-300');
+                } else {
+                    btn.classList.add('opacity-40');
+                }
+            });
+
+            document.getElementById('quiz-fb-on').textContent = `On'yomi: ${currentQuizItem.on || '—'}`;
+            document.getElementById('quiz-fb-kun').textContent = `Kun'yomi: ${currentQuizItem.kun || '—'}`;
+            document.getElementById('quiz-feedback-info').classList.remove('hidden');
+            document.getElementById('quiz-next-btn').classList.remove('hidden');
+        }
+
+        document.getElementById('quiz-next-btn').addEventListener('click', nextQuizQuestion);
+
+        // ============================================================
+        // ZAKŁADKA: CZYTANIA (Wpisywanie)
+        // ============================================================
+        let currentReadingItem = null;
+        let readingChecked = false;
+
+        function nextReadingQuestion() {
+            readingChecked = false;
+            currentReadingItem = KANJI_DATA[Math.floor(Math.random() * KANJI_DATA.length)];
+            document.getElementById('reading-cat').textContent = currentReadingItem.category;
+            document.getElementById('reading-kanji').textContent = currentReadingItem.kanji;
+            document.getElementById('reading-meaning').textContent = currentReadingItem.meaning;
+
+            const inp = document.getElementById('reading-input');
+            inp.value = '';
+            inp.disabled = false;
+            inp.focus();
+
+            document.getElementById('reading-result').classList.add('hidden');
+            document.getElementById('reading-check-btn').disabled = false;
+            document.getElementById('reading-show-btn').disabled = false;
+        }
+
+        function normalizeReadingStr(str) {
+            return str.toLowerCase().replace(/[\s\.\-・,、]/g, '');
+        }
+
+        function checkReadingAnswer(forceShow = false) {
+            if (readingChecked) return;
+            const rawVal = document.getElementById('reading-input').value.trim();
+            if (!forceShow && !rawVal) {
+                showToast('Wpisz czytanie lub kliknij „Pokaż”');
+                return;
+            }
+
+            readingChecked = true;
+            document.getElementById('reading-input').disabled = true;
+            document.getElementById('reading-check-btn').disabled = true;
+            document.getElementById('reading-show-btn').disabled = true;
+
+            const userNorm = normalizeReadingStr(rawVal);
+            const validAnswers = [
+                ...currentReadingItem.romaji.map(normalizeReadingStr),
+                ...currentReadingItem.on.split(/[,、]/).map(normalizeReadingStr),
+                ...currentReadingItem.kun.split(/[,、]/).map(normalizeReadingStr)
+            ].filter(Boolean);
+
+            const isCorrect = !forceShow && validAnswers.includes(userNorm);
+            recordAnswer(currentReadingItem.kanji, isCorrect, 'reading');
+
+            const badge = document.getElementById('reading-result-badge');
+            if (forceShow) {
+                badge.className = 'text-sm font-bold text-amber-400';
+                badge.textContent = 'Odpowiedź:';
+            } else if (isCorrect) {
+                badge.className = 'text-sm font-bold text-emerald-400';
+                badge.textContent = '✓ Świetnie! Poprawne czytanie.';
+            } else {
+                badge.className = 'text-sm font-bold text-rose-400';
+                badge.textContent = `✕ Błędna odpowiedź („${rawVal}”)`;
+            }
+
+            document.getElementById('reading-res-on').textContent = currentReadingItem.on || '—';
+            document.getElementById('reading-res-kun').textContent = currentReadingItem.kun || '—';
+            document.getElementById('reading-res-examples').innerHTML = currentReadingItem.examples.map(e => `<div class="bg-slate-800/50 px-2.5 py-1.5 rounded-lg">${e}</div>`).join('');
+            document.getElementById('reading-result').classList.remove('hidden');
+        }
+
+        document.getElementById('reading-check-btn').addEventListener('click', () => checkReadingAnswer(false));
+        document.getElementById('reading-show-btn').addEventListener('click', () => checkReadingAnswer(true));
+        document.getElementById('reading-next-btn').addEventListener('click', nextReadingQuestion);
+        document.getElementById('reading-input').addEventListener('keypress', e => {
+            if (e.key === 'Enter') {
+                if (readingChecked) nextReadingQuestion();
+                else checkReadingAnswer(false);
+            }
+        });
+
+        // ============================================================
+        // ZAKŁADKA: STATYSTYKI
+        // ============================================================
+        function renderStats() {
+            const totalKanji = KANJI_DATA.length;
+            const masteredCount = appState.mastered.length;
+            const masteredPct = Math.round((masteredCount / totalKanji) * 100);
+
+            document.getElementById('stat-mastered').textContent = masteredCount;
+            document.getElementById('stat-total').textContent = totalKanji;
+            document.getElementById('stat-mastered-pct').textContent = `${masteredPct}%`;
+            document.getElementById('stat-progress-bar').style.width = `${masteredPct}%`;
+
+            const qTot = appState.stats.quiz.total;
+            const qCor = appState.stats.quiz.correct;
+            const rTot = appState.stats.reading.total;
+            const rCor = appState.stats.reading.correct;
+
+            const allTot = qTot + rTot;
+            const allCor = qCor + rCor;
+
+            document.getElementById('stat-total-answers').textContent = allTot;
+            document.getElementById('stat-correct').textContent = allCor;
+            document.getElementById('stat-today').textContent = appState.lastActiveDate === new Date().toISOString().split('T')[0] ? appState.todayCount : 0;
+
+            document.getElementById('stat-accuracy').textContent = allTot ? `${Math.round((allCor / allTot) * 100)}%` : '0%';
+            document.getElementById('stat-quiz-acc').textContent = qTot ? `${Math.round((qCor / qTot) * 100)}%` : '0%';
+            document.getElementById('stat-reading-acc').textContent = rTot ? `${Math.round((rCor / rTot) * 100)}%` : '0%';
+
+            // Najtrudniejsze znaki
+            const hardestEl = document.getElementById('stat-hardest-list');
+            const entries = Object.entries(appState.mistakes).sort((a, b) => b[1] - a[1]).slice(0, 5);
+            if (entries.length === 0) {
+                hardestEl.innerHTML = '<div class="text-xs text-slate-400">Brak błędów – świetna robota!</div>';
+            } else {
+                hardestEl.innerHTML = entries.map(([ch, count]) => {
+                    const obj = KANJI_DATA.find(k => k.kanji === ch);
+                    return `
+                        <div class="flex items-center justify-between bg-slate-800/70 px-3 py-2 rounded-xl">
+                            <div class="flex items-center gap-3">
+                                <span class="font-jp text-2xl font-bold text-white">${ch}</span>
+                                <span class="text-xs text-slate-300">${obj ? obj.meaning : ''}</span>
+                            </div>
+                            <span class="text-xs font-semibold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full">${count} bł.</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // Eksport JSON
+        document.getElementById('btn-export').addEventListener('click', () => {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appState, null, 2));
+            const dlAnchor = document.createElement('a');
+            dlAnchor.setAttribute("href", dataStr);
+            dlAnchor.setAttribute("download", `kanji-n5-postepy-${new Date().toISOString().split('T')[0]}.json`);
+            document.body.appendChild(dlAnchor);
+            dlAnchor.click();
+            dlAnchor.remove();
+            showToast('Wyeksportowano postępy do JSON');
+        });
+
+        // Import JSON
+        document.getElementById('input-import').addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const imported = JSON.parse(ev.target.result);
+                    if (imported && Array.isArray(imported.mastered)) {
+                        appState = { ...JSON.parse(JSON.stringify(defaultState)), ...imported };
+                        saveState();
+                        renderStats();
+                        applyFilters();
+                        showToast('Zaimportowano postępy!');
+                    } else {
+                        showToast('Nieprawidłowy format pliku JSON');
+                    }
+                } catch (err) {
+                    showToast('Błąd odczytu pliku');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        });
+
+        // Reset z modalem potwierdzenia
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        });
+        document.getElementById('confirm-cancel').addEventListener('click', () => {
+            document.getElementById('confirm-modal').classList.add('hidden');
+        });
+        document.getElementById('confirm-yes').addEventListener('click', () => {
+            appState = JSON.parse(JSON.stringify(defaultState));
+            saveState();
+            renderStats();
+            applyFilters();
+            document.getElementById('confirm-modal').classList.add('hidden');
+            showToast('Zresetowano wszystkie statystyki');
+        });
+
+        // Inicjalizacja aplikacji
+        updateHeader();
+        applyFilters();
+    </script>
+</body>
+</html>
